@@ -61,4 +61,5 @@ yarn-error.log*
 # Antigravity artifacts/scratch
 .gemini/
 .neon
+.ipynb_checkpoints/
 frontend/screenshots/

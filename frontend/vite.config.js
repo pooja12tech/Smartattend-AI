@@ -29,6 +29,9 @@ function pwaVersionPlugin() {
         if (req.url && req.url.endsWith('.wasm')) {
           res.setHeader('Content-Type', 'application/wasm');
         }
+        if (req.url && req.url.endsWith('.task')) {
+          res.setHeader('Content-Type', 'application/octet-stream');
+        }
         next();
       });
     },

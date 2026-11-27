@@ -31,8 +31,10 @@ SESSION_MAX_MINUTES = int(os.getenv("SESSION_MAX_MINUTES", "120"))
 DEVICE_BINDING_ENABLED = os.getenv("DEVICE_BINDING_ENABLED", "false").lower() in ("true", "1", "yes")
 
 import json
-from fastapi import FastAPI, HTTPException, status, Depends, Request
+from fastapi import FastAPI, HTTPException, status, Depends, Request, WebSocket, WebSocketDisconnect, Query
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
+from realtime_service import broadcast_manager
 from pydantic import BaseModel, Field
 from sqlalchemy import update, or_, desc, asc
 from sqlalchemy.orm import Session
@@ -67,6 +69,7 @@ from auth import (
     hash_password,
     verify_password,
     create_access_token,
+    decode_access_token,
     get_current_user,
     get_current_user_optional,
     require_admin,
@@ -190,6 +193,10 @@ async def startup_db_init():
             db.commit()
         except Exception as ge:
             print(f"[Main Startup Warning] Gamification catalog init: {ge}")
+
+    # Initialize Real-Time Event Loop for WebSockets and SSE
+    broadcast_manager.set_loop(asyncio.get_running_loop())
+    print("[Main Startup] Real-Time Session Broadcast Manager loop initialized.")
 
     asyncio.create_task(auto_end_sessions_background_task())
 
@@ -1420,6 +1427,49 @@ def root():
     }
 
 # ------------------------------------------------------------------------------
+# 1a. GET /api/demo-accounts (Public Endpoint for Demo Credentials)
+# ------------------------------------------------------------------------------
+@app.get("/api/demo-accounts")
+@app.get("/api/auth/demo-accounts")
+def get_demo_accounts(db: Session = Depends(get_pg_db)):
+    """
+    Returns verified public demo credentials for quick testing across all three user roles:
+    Student, Faculty, and Administrator.
+    """
+    return {
+        "success": True,
+        "accounts": [
+            {
+                "role": "student",
+                "identifier": "STU01",
+                "email": "student@smartattend.edu",
+                "password": "studentpassword",
+                "name": "Aarav Sharma",
+                "department": "Computer Science & Engineering",
+                "label": "Student Demo (Attendance, Missions, Badges)"
+            },
+            {
+                "role": "faculty",
+                "identifier": "faculty",
+                "email": "faculty@smartattend.edu",
+                "password": "facultypassword",
+                "name": "Prof. Rajesh Sharma",
+                "department": "Computer Science & Engineering",
+                "label": "Faculty Demo (Session Launch, Dynamic QR, Roster)"
+            },
+            {
+                "role": "admin",
+                "identifier": "admin",
+                "email": "admin@smartattend.edu",
+                "password": "adminpassword",
+                "name": "System Administrator",
+                "department": "University Administration",
+                "label": "Admin Demo (Timetable, Users, Reports, Security)"
+            }
+        ]
+    }
+
+# ------------------------------------------------------------------------------
 # 1. POST /api/login (Role-Based Access: Student, Faculty, Admin)
 # ------------------------------------------------------------------------------
 @app.post("/api/login")
@@ -1601,6 +1651,7 @@ def start_session(
     db.add(session)
     db.commit()
 
+
     return {
         "success": True,
         "message": f"Active lecture session created for {req.subject_name}",
@@ -1661,6 +1712,17 @@ def get_session_qr(
     signature = generate_qr_signature(session.session_id, current_window, session.secret_seed)
     token = f"{session.session_id}.{current_window}.{signature}"
 
+    # Broadcast QR rotation to real-time subscribers
+    broadcast_manager.broadcast_to_session(session.session_id, {
+        "type": "QR_ROTATED",
+        "session_id": str(session.session_id),
+        "qr_token": token,
+        "window_index": current_window,
+        "timestamp": current_time,
+        "expires_in_seconds": remaining_seconds,
+        "refresh_interval_seconds": QR_WINDOW_SECONDS
+    })
+
     return {
         "session_id": session.session_id,
         "session_code": session.session_code,
@@ -1699,6 +1761,7 @@ def update_session_location(
     if req.geofence_radius_meters:
         session.geofence_radius_meters = req.geofence_radius_meters
     db.commit()
+
 
     return {
         "success": True,
@@ -1776,6 +1839,13 @@ def end_session(
     )
     db.commit()
 
+    # Real-Time: Broadcast session end to all connected devices
+    broadcast_manager.broadcast_to_session(session.session_id, {
+        "type": "SESSION_ENDED",
+        "session_id": str(session.session_id),
+        "ended_at": now.isoformat()
+    })
+
     res_data = {
         "success": True,
         "message": f"Lecture session '{session.subject_name}' ended successfully. Attendance is now closed.",
@@ -1786,6 +1856,111 @@ def end_session(
         res_data["warning"] = "Subject has no enrolled students. No absentees created."
 
     return res_data
+
+# ------------------------------------------------------------------------------
+# 2.1 REAL-TIME SESSION WEBSOCKET & SSE STREAM ENDPOINTS
+# ------------------------------------------------------------------------------
+@app.websocket("/api/ws/session/{session_id}")
+async def websocket_session_endpoint(
+    websocket: WebSocket,
+    session_id: str,
+    token: Optional[str] = Query(None)
+):
+    """
+    Real-Time WebSocket channel for active lecture sessions.
+    Delivers instant attendance verification updates, live roster changes,
+    dynamic QR token rotations, and session state transitions.
+    """
+    auth_user = None
+    if token:
+        try:
+            payload = decode_access_token(token)
+            roll_no = payload.get("sub")
+            if roll_no:
+                from db_postgres import get_session_factory
+                with get_session_factory()() as db:
+                    auth_user = db.query(User).filter(User.roll_no == roll_no).first()
+        except Exception:
+            pass
+
+    if not auth_user:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
+    await broadcast_manager.connect_websocket(session_id, websocket)
+    try:
+        await websocket.send_text(json.dumps({
+            "type": "CONNECTED",
+            "session_id": session_id,
+            "user": {
+                "roll_no": auth_user.roll_no,
+                "name": auth_user.name,
+                "role": auth_user.role
+            },
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }))
+
+        while True:
+            data = await websocket.receive_text()
+            try:
+                msg = json.loads(data)
+                if msg.get("type") == "PING":
+                    await websocket.send_text(json.dumps({
+                        "type": "PONG",
+                        "timestamp": datetime.now(timezone.utc).isoformat()
+                    }))
+            except Exception:
+                pass
+    except WebSocketDisconnect:
+        broadcast_manager.disconnect_websocket(session_id, websocket)
+    except Exception:
+        broadcast_manager.disconnect_websocket(session_id, websocket)
+
+
+@app.get("/api/sessions/{session_id}/stream")
+async def session_sse_stream(
+    session_id: str,
+    token: Optional[str] = Query(None)
+):
+    """
+    Server-Sent Events (SSE) fallback channel for environments where WebSockets
+    are restricted or blocked by campus firewalls.
+    """
+    if not token:
+        raise HTTPException(status_code=401, detail="Authentication token required.")
+    try:
+        payload = decode_access_token(token)
+        roll_no = payload.get("sub")
+        if not roll_no:
+            raise HTTPException(status_code=401, detail="Invalid token subject.")
+    except Exception as e:
+        raise HTTPException(status_code=401, detail=f"Authentication error: {e}")
+
+    queue = broadcast_manager.connect_sse(session_id)
+
+    async def event_generator():
+        yield f"event: connected\ndata: {json.dumps({'type': 'CONNECTED', 'session_id': session_id})}\n\n"
+        try:
+            while True:
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    yield f"event: message\ndata: {json.dumps(event, default=str)}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        except asyncio.CancelledError:
+            pass
+        finally:
+            broadcast_manager.disconnect_sse(session_id, queue)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"
+        }
+    )
 
 # ------------------------------------------------------------------------------
 # 2b. POST /api/liveness/challenge (Phase 4B: Server-Issued Liveness Challenge)
@@ -1863,6 +2038,7 @@ def issue_liveness_challenge(
     )
     db.add(new_challenge)
     db.commit()
+
 
     return {
         "success": True,
@@ -2318,6 +2494,24 @@ def mark_attendance(
 
         student.updated_at = timestamp_now
         db.commit()
+
+        # Real-Time: Broadcast newly verified attendance immediately to live faculty roster
+        broadcast_manager.broadcast_to_session(session.session_id, {
+            "type": "ATTENDANCE_MARKED",
+            "session_id": str(session.session_id),
+            "student": {
+                "roll_no": student.roll_no,
+                "name": student.name,
+                "status": attendance_status,
+                "face_status": face_status,
+                "liveness_status": recorded_liveness,
+                "distance_meters": round(distance_meters, 1),
+                "face_match_score": face_match_score,
+                "marked_at": timestamp_now.isoformat(),
+                "is_exception_mode": False
+            },
+            "gamification": gamification_summary
+        })
     except IntegrityError:
         db.rollback()
         raise HTTPException(
@@ -2404,6 +2598,7 @@ def request_device_exception(
     )
     db.add(record)
     db.commit()
+
 
     return {
         "success": True,
@@ -2494,6 +2689,7 @@ def enroll_face(
         db.add(enrollment)
     current_user.updated_at = now
     db.commit()
+
 
     return {
         "success": True,
@@ -2587,6 +2783,24 @@ def faculty_manual_attendance(
     )
 
     db.commit()
+
+    # Real-Time: Broadcast manual attendance update immediately to live session subscribers
+    broadcast_manager.broadcast_to_session(session.session_id, {
+        "type": "ATTENDANCE_MARKED",
+        "session_id": str(session.session_id),
+        "student": {
+            "roll_no": student.roll_no,
+            "name": student.name,
+            "status": action_status,
+            "face_status": "MANUAL_VERIFIED",
+            "liveness_status": "PASSED",
+            "distance_meters": 0.0,
+            "face_match_score": 100.0,
+            "marked_at": timestamp_now.isoformat(),
+            "is_manual_override": True,
+            "manual_by": current_user.name
+        }
+    })
 
     return {
         "success": True,
@@ -2684,6 +2898,21 @@ def faculty_approve_attendance(
             print(f"[Gamification Hook Warning] {ge}")
 
     db.commit()
+
+    # Real-Time: Broadcast approval/rejection exception decision
+    broadcast_manager.broadcast_to_session(session.session_id, {
+        "type": "ATTENDANCE_MARKED",
+        "session_id": str(session.session_id),
+        "student": {
+            "roll_no": req.roll_no,
+            "name": student.name if student else req.roll_no,
+            "status": new_status,
+            "face_status": "EXCEPTION_REVIEWED",
+            "marked_at": timestamp_now.isoformat(),
+            "is_exception_mode": False
+        }
+    })
+
 
     return {
         "success": True,
@@ -2894,6 +3123,7 @@ def faculty_panoramic_attendance(
             new_value=f"{auto_marked_count} marked"
         )
         db.commit()
+
 
     return {
         "success": True,
@@ -3264,6 +3494,7 @@ def mark_notification_read(
     notif.is_read = True
     db.commit()
 
+
     return {"success": True, "message": "Notification marked as read."}
 
 @app.post("/api/student/{roll_no}/notifications/mark-all-read")
@@ -3285,6 +3516,7 @@ def mark_all_notifications_read(
         StudentNotification.is_read == False
     ).update({"is_read": True})
     db.commit()
+
 
     return {"success": True, "message": "All notifications marked as read."}
 
@@ -3318,6 +3550,7 @@ def dismiss_notification(
     notif.is_dismissed = True
     notif.is_read = True
     db.commit()
+
 
     return {"success": True, "message": "Notification dismissed."}
 
@@ -3362,6 +3595,7 @@ def trigger_test_warning_alert(
     )
     db.add(notif)
     db.commit()
+
 
     return {
         "success": True,
@@ -3736,6 +3970,7 @@ def admin_create_user(
 
     db.commit()
 
+
     return {
         "success": True,
         "message": f"New {role.capitalize()} account created successfully for {req.name} ({req.roll_no})." + (" Biometric reference template enrolled." if req.photo_base64 else ""),
@@ -3818,6 +4053,7 @@ def admin_reset_device(
     )
     db.commit()
 
+
     return {
         "success": True,
         "roll_no": roll_no,
@@ -3856,6 +4092,7 @@ def admin_reset_face(
         reason=reason
     )
     db.commit()
+
 
     return {
         "success": True,
@@ -3940,6 +4177,7 @@ def admin_enroll_face(
         reason=req.notes or "Official verified face template enrolled by admin"
     )
     db.commit()
+
 
     return {
         "success": True,
@@ -4051,6 +4289,7 @@ def migrate_biometric_templates(
 
     db.commit()
 
+
     return {
         "success": True,
         "migrated_count": migrated_count,
@@ -4128,6 +4367,7 @@ def admin_create_subject(
         reason=f"Administrator added curriculum subject {subj.code} - {subj.name}"
     )
     db.commit()
+
 
     return {
         "success": True,
@@ -4615,6 +4855,7 @@ def create_timetable_entry(
     )
     db.commit()
 
+
     return {
         "success": True,
         "message": f"Timetable entry for {entry.subject_code} created successfully.",
@@ -4715,6 +4956,7 @@ def update_timetable_entry(
     )
     db.commit()
 
+
     return {
         "success": True,
         "message": f"Timetable entry {entry.id} updated successfully.",
@@ -4759,6 +5001,7 @@ def delete_timetable_entry(
         reason=f"Admin deleted timetable slot {entry_data['subject_code']} on {entry_data['day_of_week']}"
     )
     db.commit()
+
 
     return {
         "success": True,
@@ -4809,6 +5052,7 @@ def set_entry_publish_status(
         reason=f"Admin set publish status to {req.is_published} for {entry.subject_code} ({entry.day_of_week})"
     )
     db.commit()
+
 
     return {
         "success": True,
@@ -4863,6 +5107,7 @@ def batch_publish_timetable(
     )
 
     db.commit()
+
 
     return {
         "success": True,
@@ -5084,6 +5329,7 @@ def notify_student_intervention(
         reason=f"Faculty {current_user.name} issued attendance intervention notice to {student.roll_no}"
     )
     db.commit()
+
 
     return {
         "success": True,

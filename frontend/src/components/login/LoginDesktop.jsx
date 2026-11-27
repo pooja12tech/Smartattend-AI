@@ -24,7 +24,9 @@ export default function LoginDesktop({
   onForgotPassword,
   onBiometricLogin,
   deviceId,
-  onRegenerateDeviceId
+  onRegenerateDeviceId,
+  demoAccounts = [],
+  onQuickFill
 }) {
   const [capsLockActive, setCapsLockActive] = useState(false);
 
@@ -50,6 +52,10 @@ export default function LoginDesktop({
 
   // Quick demo autofill
   const handleQuickFill = (role) => {
+    if (onQuickFill) {
+      onQuickFill(role);
+      return;
+    }
     onRoleTabChange(role);
     if (role === 'student') {
       onIdentifierChange('STU01');
@@ -202,31 +208,43 @@ export default function LoginDesktop({
                   </div>
 
                   {/* Clean Minimal Demo Quick Fill Pills */}
-                  <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200/80 rounded-xl p-1 shrink-0">
+                  <div className="flex items-center gap-1 bg-slate-50 border border-slate-200/80 rounded-xl p-1 shrink-0">
                     <span className="text-[10px] font-bold text-slate-400 px-1.5 uppercase tracking-wider">Demo</span>
                     <button
                       type="button"
                       onClick={() => handleQuickFill('student')}
-                      className="px-2 py-1 rounded-lg bg-white hover:bg-[#EBF4EE] hover:text-[#1A4731] text-[11px] font-bold text-slate-700 shadow-2xs transition cursor-pointer"
-                      title="Auto-fill Student credentials"
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer border ${
+                        roleTab === 'student' && identifier === 'STU01'
+                          ? 'bg-[#1A4731] text-white border-[#1A4731] shadow-2xs'
+                          : 'bg-white hover:bg-[#EBF4EE] hover:text-[#1A4731] text-slate-700 border-slate-200/70 shadow-2xs'
+                      }`}
+                      title="Auto-fill Student (STU01 / studentpassword)"
                     >
-                      STU
+                      Student
                     </button>
                     <button
                       type="button"
                       onClick={() => handleQuickFill('faculty')}
-                      className="px-2 py-1 rounded-lg bg-white hover:bg-[#EBF4EE] hover:text-[#1A4731] text-[11px] font-bold text-slate-700 shadow-2xs transition cursor-pointer"
-                      title="Auto-fill Faculty credentials"
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer border ${
+                        roleTab === 'faculty' && identifier === 'faculty'
+                          ? 'bg-[#1A4731] text-white border-[#1A4731] shadow-2xs'
+                          : 'bg-white hover:bg-[#EBF4EE] hover:text-[#1A4731] text-slate-700 border-slate-200/70 shadow-2xs'
+                      }`}
+                      title="Auto-fill Faculty (faculty / facultypassword)"
                     >
-                      FAC
+                      Faculty
                     </button>
                     <button
                       type="button"
                       onClick={() => handleQuickFill('admin')}
-                      className="px-2 py-1 rounded-lg bg-white hover:bg-[#EBF4EE] hover:text-[#1A4731] text-[11px] font-bold text-slate-700 shadow-2xs transition cursor-pointer"
-                      title="Auto-fill Admin credentials"
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer border ${
+                        roleTab === 'admin' && identifier === 'admin'
+                          ? 'bg-[#1A4731] text-white border-[#1A4731] shadow-2xs'
+                          : 'bg-white hover:bg-[#EBF4EE] hover:text-[#1A4731] text-slate-700 border-slate-200/70 shadow-2xs'
+                      }`}
+                      title="Auto-fill Admin (admin / adminpassword)"
                     >
-                      ADM
+                      Admin
                     </button>
                   </div>
                 </div>

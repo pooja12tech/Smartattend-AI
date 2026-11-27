@@ -359,15 +359,15 @@ export default function StudentAttendanceFlow({
 
             {/* Instruction text below circle (Screens 6, 7, 8 Reference) */}
             <p className="text-xs text-slate-300 font-medium text-center mt-3 max-w-xs shrink-0">
-              {blinkStatus === 'INIT'
+              {facePromptMessage || (blinkStatus === 'INIT'
                 ? 'Starting face verification. Please look at the camera.'
                 : blinkStatus === 'WAITING_BLINK'
-                ? 'Detecting blink...'
+                ? 'Face ready! Blink both eyes naturally 😉'
                 : blinkStatus === 'CAPTURING'
                 ? 'Capturing image...'
                 : blinkStatus === 'MULTIPLE_FACES'
                 ? 'Multiple faces detected. Only one student allowed.'
-                : 'Keep your face centered'}
+                : 'Keep your face centered')}
             </p>
 
             {/* Step Indicator Dots (Screens 7, 8, 9, 10 Reference) */}
@@ -413,11 +413,12 @@ export default function StudentAttendanceFlow({
 
             <button
               type="button"
+              id="btn-manual-capture"
               onClick={onManualCapture}
-              className="flex-1 min-h-[44px] py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 text-xs font-medium flex items-center justify-center gap-1.5 transition active:scale-95"
+              className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-600 active:scale-95 text-white text-xs font-bold flex items-center justify-center gap-2 border border-emerald-400/40 shadow-lg shadow-emerald-900/30 transition cursor-pointer"
             >
-              <Camera className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Manual Capture (Override)</span>
+              <Camera className="w-4 h-4 text-emerald-200" />
+              <span>Capture Photo Now</span>
             </button>
           </div>
         </div>

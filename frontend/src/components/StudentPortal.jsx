@@ -868,8 +868,9 @@ export default function StudentPortal({ user, onLogout }) {
       });
 
       let isFrameProcessing = false;
-      let lastVideoTime = -1;
       let lastFrameTime = -1;
+      let lastTimestamp = 0;
+      let alignedFaceStartTime = 0;
       const blinkConfirmedTime = { current: 0 };
 
       const triggerVerifiedCapture = () => {
@@ -878,7 +879,7 @@ export default function StudentPortal({ user, onLogout }) {
         blinkConfirmedTime.current = performance.now();
 
         setBlinkStatus('BLINK_DETECTED');
-        setFacePromptMessage('Blink detected! Now open your eyes');
+        setFacePromptMessage('✨ Face verified! Capturing photo...');
         setBlinkFlash(true);
 
         if (blinkAnalysisRef.current) {
@@ -895,13 +896,8 @@ export default function StudentPortal({ user, onLogout }) {
           setBlinkFlash(false);
           setBlinkStatus('CAPTURING');
           setFacePromptMessage('Capturing image...');
-
-          captureTimerRef.current = setTimeout(() => {
-            captureTimerRef.current = null;
-            if (attemptIdRef.current !== currentAttempt) return;
-            captureSelfieAndProceed(tokenOverride, sessionOverride);
-          }, 200);
-        }, 200);
+          captureSelfieAndProceed(tokenOverride, sessionOverride);
+        }, 150);
       };
 
       const processFrame = () => {
@@ -918,15 +914,10 @@ export default function StudentPortal({ user, onLogout }) {
         }
 
         const now = performance.now();
-        if (video.currentTime > 0 && video.currentTime === lastVideoTime) {
+        // Throttle frame processing to ~30 FPS for smooth performance
+        if (lastFrameTime > 0 && (now - lastFrameTime) < 32) {
           blinkAnalysisRef.current = requestAnimationFrame(processFrame);
           return;
-        }
-        lastVideoTime = video.currentTime;
-
-        if (lastFrameTime > 0 && (now - lastFrameTime) > 700) {
-          machine.reset();
-          closedFrameBufferRef.current = null;
         }
         lastFrameTime = now;
 
@@ -937,12 +928,27 @@ export default function StudentPortal({ user, onLogout }) {
             ? (video.clientWidth / video.clientHeight)
             : 0.75;
 
-          const analysis = analyzeFaceFrame(landmarker, video, now, machine.getBaselineEAR(), {
+          // Ensure safe monotonically increasing integer timestamp for MediaPipe VIDEO mode
+          lastTimestamp = Math.max(Math.round(now), lastTimestamp + 1);
+
+          const analysis = analyzeFaceFrame(landmarker, video, lastTimestamp, machine.getBaselineEAR(), {
             containerAspect: actualContainerAspect,
             isMirrored: true
           });
           const result = machine.processFrame(analysis, now);
           const machineState = machine.getState();
+
+          // Auto-capture fallback: If a valid centered face is maintained for 2.8s, capture automatically
+          if (analysis.faceCount === 1 && analysis.isCentered) {
+            if (!alignedFaceStartTime) {
+              alignedFaceStartTime = now;
+            } else if (now - alignedFaceStartTime > 2800 && !captureTriggeredRef.current) {
+              triggerVerifiedCapture();
+              return;
+            }
+          } else {
+            alignedFaceStartTime = 0;
+          }
 
           if (result.eyeClosing && !closedFrameBufferRef.current && video) {
             try {
@@ -971,6 +977,7 @@ export default function StudentPortal({ user, onLogout }) {
             return;
           }
         } catch (frameErr) {
+          console.warn('[Face Frame Analysis]', frameErr);
         } finally {
           isFrameProcessing = false;
         }

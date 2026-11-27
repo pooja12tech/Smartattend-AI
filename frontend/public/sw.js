@@ -48,6 +48,14 @@ const OFFLINE_FALLBACK_HTML = `<!doctype html>
     <p>SmartAttend-AI requires an active internet connection to securely sign in, verify cryptographic attendance tokens, and record biometrics.</p>
     <button class="btn" onclick="window.location.reload()">Retry Connection</button>
   </div>
+  <script>
+    setInterval(async () => {
+      try {
+        const res = await fetch(window.location.origin, { method: 'HEAD', cache: 'no-store' });
+        if (res.ok) window.location.reload();
+      } catch(e) {}
+    }, 2000);
+  </script>
 </body>
 </html>`;
 

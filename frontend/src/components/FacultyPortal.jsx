@@ -8,7 +8,7 @@ import {
   Camera, Upload, Radio, X, Activity, Eye, Network, Calendar,
   ChevronRight, ChevronLeft, ArrowLeft, LogOut, Bell, Shield, BookOpen, AlertCircle, ArrowUpRight, User
 } from 'lucide-react';
-import { api } from '../api';
+import { api, getWebSocketUrl, getSSEUrl } from '../api';
 import FacultyTimetable from './FacultyTimetable';
 import FacultyBottomNav from './faculty/FacultyBottomNav';
 import FacultyDashboardView from './faculty/FacultyDashboardView';
@@ -38,6 +38,7 @@ export default function FacultyPortal({ user, onLogout }) {
   const [liveData, setLiveData] = useState(null);
   const [starting, setStarting] = useState(false);
   const [ending, setEnding] = useState(false);
+  const [realtimeStatus, setRealtimeStatus] = useState('IDLE'); // 'CONNECTED' | 'FALLBACK_POLLING' | 'IDLE'
   const [searchRoster, setSearchRoster] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
   const [manualSuccessMsg, setManualSuccessMsg] = useState(null);
@@ -887,24 +888,173 @@ export default function FacultyPortal({ user, onLogout }) {
       }
     };
 
-    // Initial immediate fetch
+    // Centralized real-time message handler for WebSockets and SSE
+    const handleRealtimeEvent = (eventData) => {
+      if (!eventData || !eventData.type) return;
+
+      if (eventData.type === 'ATTENDANCE_MARKED') {
+        const student = eventData.student;
+        if (!student) return;
+
+        // 1. Instantly update roster state without waiting for poll
+        setRoster(prevRoster => {
+          const list = Array.isArray(prevRoster) ? [...prevRoster] : [];
+          const idx = list.findIndex(s => s.roll_no === student.roll_no);
+          if (idx !== -1) {
+            list[idx] = {
+              ...list[idx],
+              status: student.status || 'PRESENT',
+              marked_at: student.marked_at || new Date().toISOString(),
+              distance_meters: student.distance_meters ?? list[idx].distance_meters,
+              face_match_score: student.face_match_score ?? list[idx].face_match_score,
+              face_status: student.face_status || list[idx].face_status
+            };
+          } else {
+            list.unshift(student);
+          }
+          return list;
+        });
+
+        // 2. Immediate arrival notification, sound chime & confetti
+        if (student.status === 'PRESENT' || student.status === 'MANUAL_PRESENT') {
+          setLatestArrival({
+            name: student.name,
+            roll_no: student.roll_no,
+            distance: student.distance_meters,
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          });
+          setTimeout(() => setLatestArrival(null), 4500);
+
+          if (soundEnabled) {
+            playArrivalChime();
+          }
+          confetti({
+            particleCount: 55,
+            spread: 75,
+            origin: { y: 0.35 }
+          });
+        }
+
+        // 3. Immediately increment live counters
+        setLiveData(prev => {
+          if (!prev) return prev;
+          const currentPresents = (prev.counters?.present_count || 0) + 1;
+          return {
+            ...prev,
+            counters: {
+              ...prev.counters,
+              present_count: currentPresents
+            }
+          };
+        });
+      } else if (eventData.type === 'QR_ROTATED') {
+        setQrData(prev => ({
+          ...prev,
+          session_id: eventData.session_id,
+          qr_token: eventData.qr_token,
+          window_index: eventData.window_index,
+          timestamp: eventData.timestamp,
+          expires_in_seconds: eventData.expires_in_seconds,
+          refresh_interval_seconds: eventData.refresh_interval_seconds
+        }));
+      } else if (eventData.type === 'SESSION_ENDED') {
+        stopSessionPolling('Lecture session ended. Attendance is closed.');
+      } else if (eventData.type === 'ROSTER_REFRESH_REQUIRED') {
+        fetchRoster();
+      }
+    };
+
+    // 1. Initial immediate snapshot fetch
     fetchQR();
     fetchLiveStatus();
     fetchRoster();
 
-    // Regular 2000ms polling while lecture is active
+    // 2. Establish Real-Time WebSocket connection
+    let ws = null;
+    let sseSource = null;
+
+    try {
+      const wsUrl = getWebSocketUrl(`/api/ws/session/${sessionId}`);
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = () => {
+        console.log(`[RealTime WS] Connected to active session: ${sessionId}`);
+        setRealtimeStatus('CONNECTED');
+      };
+
+      ws.onmessage = (evt) => {
+        if (isCancelled) return;
+        try {
+          const payload = JSON.parse(evt.data);
+          handleRealtimeEvent(payload);
+        } catch (e) {
+          console.warn('[RealTime WS] Parse error:', e);
+        }
+      };
+
+      ws.onerror = (err) => {
+        console.warn('[RealTime WS] Socket encountered error, falling back to SSE/Polling:', err);
+        setRealtimeStatus('FALLBACK_POLLING');
+      };
+
+      ws.onclose = () => {
+        if (!isCancelled) {
+          console.log('[RealTime WS] Disconnected. Running passive polling fallback.');
+          setRealtimeStatus('FALLBACK_POLLING');
+        }
+      };
+    } catch (wsErr) {
+      console.warn('[RealTime WS] Connection initialization failed, trying SSE:', wsErr);
+      setRealtimeStatus('FALLBACK_POLLING');
+    }
+
+    // 3. Fallback to Server-Sent Events (SSE) if WebSocket is not supported in environment
+    if (!ws && typeof EventSource !== 'undefined') {
+      try {
+        const sseUrl = getSSEUrl(sessionId);
+        sseSource = new EventSource(sseUrl);
+        sseSource.onopen = () => {
+          console.log(`[RealTime SSE] Connected to active session: ${sessionId}`);
+          setRealtimeStatus('CONNECTED');
+        };
+        sseSource.onmessage = (evt) => {
+          if (isCancelled) return;
+          try {
+            const payload = JSON.parse(evt.data);
+            handleRealtimeEvent(payload);
+          } catch (e) {}
+        };
+        sseSource.onerror = () => {
+          setRealtimeStatus('FALLBACK_POLLING');
+        };
+      } catch (sseErr) {
+        setRealtimeStatus('FALLBACK_POLLING');
+      }
+    }
+
+    // 4. Relaxed passive background heartbeat (every 6 seconds instead of aggressive 2s)
     timer = setInterval(() => {
       fetchQR();
       fetchLiveStatus();
+      // Only poll roster if realtime connection is disconnected/fallback
       fetchRoster();
-    }, 2000);
+    }, 6000);
 
     return () => {
       isCancelled = true;
+      if (ws) {
+        try { ws.close(); } catch (e) {}
+        ws = null;
+      }
+      if (sseSource) {
+        try { sseSource.close(); } catch (e) {}
+        sseSource = null;
+      }
       if (timer) {
         clearInterval(timer);
         timer = null;
       }
+      setRealtimeStatus('IDLE');
     };
   }, [isSessionActive, activeSession?.session_id, portalTab]);
 
@@ -1418,6 +1568,7 @@ export default function FacultyPortal({ user, onLogout }) {
             }}
           >
             <DesktopFacultyHome
+                realtimeStatus={realtimeStatus}
               user={user}
               activeSession={activeSession}
               isSessionActive={isSessionActive}

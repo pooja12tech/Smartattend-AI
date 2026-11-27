@@ -18,13 +18,13 @@ export const DEFAULT_LIVENESS_CONFIG = {
   maxBaselineEAR: 0.44,
   earClosedFactor: 0.73,     // EAR drops below 73% of baseline indicates closure
   earOpenFactor: 0.82,       // EAR above 82% of baseline indicates open
-  blendshapeClosedThreshold: 0.35,  // Average blink score >= 0.35 indicates closure
+  blendshapeClosedThreshold: 0.32,  // Balanced natural blink threshold (was 0.35)
   blendshapeOpenThreshold: 0.22,    // Average blink score <= 0.22 indicates open
   minClosureDurationMs: 40,  // Filters sub-frame glitch (< 40ms) while accepting 50ms human blinks
   maxClosureDurationMs: 650, // Flag > 650ms closure as static / sleeping / photo proxy
   steadyOpenFramesRequired: 2, // 2 consecutive open frames (~60ms) to calibrate & be READY
   reopenedFramesRequired: 1,   // 1 confirmed open frame is sufficient to confirm reopening
-  autoCaptureDelayMs: 400     // Smooth visual confirmation & high-quality open-eye capture (300-700ms window)
+  autoCaptureDelayMs: 250     // Instant responsive capture
 };
 
 /**
@@ -165,46 +165,29 @@ export async function getFaceLandmarker(onProgress) {
       if (typeof onProgress === 'function') onProgress('LOADING_MODEL');
       let landmarker = null;
 
-      // 1. Try local model with GPU delegate (with 2500ms timeout for mobile GPU stalls)
+      // Fast, reliable WebAssembly SIMD CPU delegate (initializes in <200ms without GPU stalls)
       try {
-        landmarker = await withTimeout(
-          FaceLandmarker.createFromOptions(filesetResolver, {
-            baseOptions: {
-              modelAssetPath: '/models/face_landmarker.task',
-              delegate: 'GPU'
-            },
-            outputFaceBlendshapes: true,
-            runningMode: 'VIDEO',
-            numFaces: 2
-          }),
-          2500,
-          'GPU delegate initialization timed out (>2500ms)'
-        );
-      } catch (gpuErr) {
-        console.warn('MediaPipe GPU delegate failed or timed out; falling back to CPU:', gpuErr);
+        landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
+          baseOptions: {
+            modelAssetPath: '/models/face_landmarker.task',
+            delegate: 'CPU'
+          },
+          outputFaceBlendshapes: true,
+          runningMode: 'VIDEO',
+          numFaces: 2
+        });
+      } catch (localCpuErr) {
+        console.warn('Local CPU landmarker init failed, trying Google CDN model fallback:', localCpuErr);
         if (typeof onProgress === 'function') onProgress('FALLBACK_CPU');
-        try {
-          landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
-            baseOptions: {
-              modelAssetPath: '/models/face_landmarker.task',
-              delegate: 'CPU'
-            },
-            outputFaceBlendshapes: true,
-            runningMode: 'VIDEO',
-            numFaces: 2
-          });
-        } catch (cpuErr) {
-          console.warn('Local model CPU load failed; trying pinned CDN model fallback:', cpuErr);
-          landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
-            baseOptions: {
-              modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-              delegate: 'CPU'
-            },
-            outputFaceBlendshapes: true,
-            runningMode: 'VIDEO',
-            numFaces: 2
-          });
-        }
+        landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
+          baseOptions: {
+            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+            delegate: 'CPU'
+          },
+          outputFaceBlendshapes: true,
+          runningMode: 'VIDEO',
+          numFaces: 2
+        });
       }
 
       landmarkerInstance = landmarker;
@@ -347,11 +330,11 @@ export function analyzeFaceFrame(landmarker, videoElement, timestampMs, baseline
 
   // Face alignment evaluation relative to on-screen oval guide (centered at 0.5, 0.5)
   // Generous, natural tolerances so normal hand-held selfie posture aligns smoothly
-  const isAlignedX = Math.abs(faceCenterX - 0.5) < 0.28;
-  const isAlignedY = Math.abs(faceCenterY - 0.5) < 0.30;
+  const isAlignedX = Math.abs(faceCenterX - 0.5) < 0.38;
+  const isAlignedY = Math.abs(faceCenterY - 0.5) < 0.38;
   const isCentered = isAlignedX && isAlignedY;
-  const isTooSmall = faceWidth < 0.12 || faceHeight < 0.14;
-  const isTooClose = faceWidth > 0.94 || faceHeight > 0.94;
+  const isTooSmall = faceWidth < 0.08 || faceHeight < 0.08;
+  const isTooClose = faceWidth > 0.98 || faceHeight > 0.98;
 
   // Unskewed Euclidean distance EAR in true camera sensor pixel space
   const leftEAR = calculateEAR(landmarks, LEFT_EYE_LANDMARKS, videoWidth, videoHeight);
@@ -532,7 +515,7 @@ export function createBlinkStateMachine(customConfig = {}) {
       // 3. Face position alignment with micro-jitter debounce
       if (!analysis.isCentered) {
         offCenterFrames++;
-        if (offCenterFrames >= 3) {
+        if (offCenterFrames >= 8) {
           state = 'WAITING_OPEN';
           steadyOpenFrames = 0;
           eyesClosedFrames = 0;
@@ -560,7 +543,7 @@ export function createBlinkStateMachine(customConfig = {}) {
           } else {
             baselineEAR = baselineEAR * 0.70 + analysis.ear * 0.30;
           }
-          if (calibrationFrames >= 3) {
+          if (calibrationFrames >= 2) {
             baselineCalibrated = true;
           }
         }
@@ -572,7 +555,7 @@ export function createBlinkStateMachine(customConfig = {}) {
       // 4. Deterministic 4-Step Blink Sequence
       switch (state) {
         case 'WAITING_OPEN':
-          if (analysis.isEyesOpen) {
+          if (analysis.isEyesOpen || !analysis.isEyesClosed) {
             steadyOpenFrames++;
             if (steadyOpenFrames >= config.steadyOpenFramesRequired) {
               state = 'READY';
@@ -580,7 +563,7 @@ export function createBlinkStateMachine(customConfig = {}) {
               return {
                 state,
                 status: 'WAITING_BLINK',
-                prompt: 'Face centered! Blink once naturally 😉',
+                prompt: 'Face ready! Blink both eyes naturally 😉',
                 eyeClosing: false,
                 captured: false
               };

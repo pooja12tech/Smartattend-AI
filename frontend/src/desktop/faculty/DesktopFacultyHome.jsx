@@ -15,6 +15,7 @@ export default function DesktopFacultyHome({
   qrData,
   liveData,
   roster = [],
+  realtimeStatus = 'IDLE',
   todayClasses = [],
   loadingClasses = false,
   highlightedSlot,
@@ -238,6 +239,12 @@ export default function DesktopFacultyHome({
                 <h3 className="text-base font-extrabold text-[#111827] tracking-tight flex items-center gap-2">
                   <UserCheck className="w-5 h-5 text-[#1A4731]" />
                   <span>Class Roster &amp; Student Verification</span>
+                  {isSessionActive && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      {realtimeStatus === 'CONNECTED' ? 'Live WebSocket' : 'Real-Time Stream'}
+                    </span>
+                  )}
                 </h3>
                 <p className="text-xs text-slate-500 font-medium">
                   {effectiveSlot?.subject_name || 'Selected Class'} &bull; Section {effectiveSlot?.section || 'A'}

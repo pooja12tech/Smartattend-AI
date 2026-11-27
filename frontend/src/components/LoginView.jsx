@@ -82,9 +82,35 @@ export default function LoginView({ onLoginSuccess }) {
     } catch {}
   };
 
+  const [demoAccounts, setDemoAccounts] = useState([]);
+
   useEffect(() => {
     setDeviceIdState(getDeviceId());
+    // Fetch live demo accounts from backend
+    api.getDemoAccounts().then(res => {
+      if (res?.accounts) {
+        setDemoAccounts(res.accounts);
+      }
+    }).catch(() => {});
   }, []);
+
+  const handleQuickFill = (role) => {
+    setRoleTab(role);
+    setError(null);
+    if (role === 'student') {
+      setIdentifier('STU01');
+      setPassword('studentpassword');
+      setInfoMessage('Loaded Student demo credentials (STU01 / studentpassword). Click Sign In!');
+    } else if (role === 'faculty') {
+      setIdentifier('faculty');
+      setPassword('facultypassword');
+      setInfoMessage('Loaded Faculty demo credentials (faculty / facultypassword). Click Sign In!');
+    } else if (role === 'admin') {
+      setIdentifier('admin');
+      setPassword('adminpassword');
+      setInfoMessage('Loaded Admin demo credentials (admin / adminpassword). Click Sign In!');
+    }
+  };
 
   const handleRoleTabChange = (newRole) => {
     setRoleTab(newRole);
@@ -154,6 +180,8 @@ export default function LoginView({ onLoginSuccess }) {
         onBiometricLogin={handleBiometricLoginSimulation}
         deviceId={deviceId}
         onRegenerateDeviceId={regenerateDeviceId}
+        demoAccounts={demoAccounts}
+        onQuickFill={handleQuickFill}
       />
     );
   }
@@ -195,6 +223,52 @@ export default function LoginView({ onLoginSuccess }) {
         {/* Card */}
         <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-sm space-y-5">
           
+          {/* Quick Demo Autofill Bar on Mobile */}
+          <div className="flex items-center justify-between bg-slate-50 border border-slate-200/90 rounded-2xl p-1.5 px-3">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Demo</span>
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleQuickFill('student')}
+                className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition shadow-2xs border ${
+                  roleTab === 'student' && identifier === 'STU01'
+                    ? 'bg-emerald-700 text-white border-emerald-800'
+                    : 'bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border-slate-200'
+                }`}
+                title="Autofill Student (STU01 / studentpassword)"
+              >
+                Student
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickFill('faculty')}
+                className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition shadow-2xs border ${
+                  roleTab === 'faculty' && identifier === 'faculty'
+                    ? 'bg-emerald-700 text-white border-emerald-800'
+                    : 'bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border-slate-200'
+                }`}
+                title="Autofill Faculty (faculty / facultypassword)"
+              >
+                Faculty
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickFill('admin')}
+                className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition shadow-2xs border ${
+                  roleTab === 'admin' && identifier === 'admin'
+                    ? 'bg-emerald-700 text-white border-emerald-800'
+                    : 'bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border-slate-200'
+                }`}
+                title="Autofill Admin (admin / adminpassword)"
+              >
+                Admin
+              </button>
+            </div>
+          </div>
+
           {/* Role Selector Tabs (Preserves Faculty & Admin access) */}
           <div className="flex bg-slate-100 p-1 rounded-2xl border border-slate-200/80">
             <button
@@ -376,6 +450,27 @@ export default function LoginView({ onLoginSuccess }) {
               </div>
             </details>
           )}
+
+          {/* Demo Credentials Guide Dropdown */}
+          <details className="text-left select-none text-xs">
+            <summary className="text-[11px] text-emerald-800 hover:text-emerald-950 font-bold cursor-pointer flex items-center gap-1.5 py-1">
+              <span>🔑 View All Demo IDs &amp; Passwords</span>
+            </summary>
+            <div className="mt-2 p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 text-slate-700 space-y-2 text-[11px]">
+              <div className="flex justify-between items-center pb-1.5 border-b border-emerald-200/60">
+                <span className="font-bold text-slate-800">Student:</span>
+                <span className="font-mono bg-white px-2 py-0.5 rounded border border-emerald-200 text-emerald-900 font-semibold">STU01 &bull; studentpassword</span>
+              </div>
+              <div className="flex justify-between items-center pb-1.5 border-b border-emerald-200/60">
+                <span className="font-bold text-slate-800">Faculty:</span>
+                <span className="font-mono bg-white px-2 py-0.5 rounded border border-emerald-200 text-emerald-900 font-semibold">faculty &bull; facultypassword</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="font-bold text-slate-800">Admin:</span>
+                <span className="font-mono bg-white px-2 py-0.5 rounded border border-emerald-200 text-emerald-900 font-semibold">admin &bull; adminpassword</span>
+              </div>
+            </div>
+          </details>
 
           {/* Campus IT Support Notice */}
           <div className="pt-3 border-t border-slate-100 text-center">

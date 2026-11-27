@@ -27,6 +27,24 @@ export const setAuthToken = (token) => {
   }
 };
 
+export const getWebSocketUrl = (path) => {
+  const token = getAuthToken();
+  const tokenParam = token ? `?token=${encodeURIComponent(token)}` : '';
+  if (API_BASE) {
+    const wsBase = API_BASE.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:');
+    return `${wsBase}${path}${tokenParam}`;
+  }
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}${path}${tokenParam}`;
+};
+
+export const getSSEUrl = (sessionId) => {
+  const token = getAuthToken();
+  const tokenParam = token ? `?token=${encodeURIComponent(token)}` : '';
+  return `${API_BASE}/api/sessions/${sessionId}/stream${tokenParam}`;
+};
+
+
 const getHeaders = (extraHeaders = {}) => {
   const headers = {
     'Content-Type': 'application/json',
@@ -71,6 +89,23 @@ const safeParse = async (res, fallbackMsg = 'Request failed') => {
 };
 
 export const api = {
+    async getDemoAccounts() {
+    try {
+      const res = await fetch(`${API_BASE}/api/demo-accounts`);
+      return safeParse(res, 'Failed to fetch demo accounts');
+    } catch (e) {
+      // Offline fallback demo credentials so user is NEVER blocked
+      return {
+        success: true,
+        accounts: [
+          { role: 'student', identifier: 'STU01', password: 'studentpassword', name: 'Aarav Sharma', label: 'Student Demo' },
+          { role: 'faculty', identifier: 'faculty', password: 'facultypassword', name: 'Prof. Rajesh Sharma', label: 'Faculty Demo' },
+          { role: 'admin', identifier: 'admin', password: 'adminpassword', name: 'System Administrator', label: 'Admin Demo' }
+        ]
+      };
+    }
+  },
+
   async getHealth() {
     const res = await fetch(`${API_BASE}/api/health`);
     return safeParse(res, 'Health check failed');
