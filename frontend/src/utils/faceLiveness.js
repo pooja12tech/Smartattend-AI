@@ -158,6 +158,7 @@ export async function getFaceLandmarker(onProgress) {
   landmarkerLoadingPromise = (async () => {
     try {
       if (typeof onProgress === 'function') onProgress('LOADING_WASM');
+      const { FilesetResolver, FaceLandmarker } = await getVisionTasks();
       let filesetResolver;
       try {
         filesetResolver = await FilesetResolver.forVisionTasks('/wasm');
