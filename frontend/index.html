@@ -17,19 +17,19 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-180.png" />
 
     <title>SmartAttend-AI | Anti-Proxy & AI-Driven Attendance System</title>
-    <!-- Google Fonts: Inter -->
+    <!-- Google Fonts: Inter (Non-render-blocking, font-display: swap) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-
-    <!-- Pre-warm MediaPipe Vision WASM & Face Mesh Model for instantaneous attendance liveness -->
-    <link rel="prefetch" href="/wasm/vision_wasm_internal.wasm" as="fetch" crossorigin="anonymous">
-    <link rel="prefetch" href="/models/face_landmarker.task" as="fetch" crossorigin="anonymous">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
+    <noscript>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+    </noscript>
   </head>
   <body class="bg-[#F8FAF9] text-[#111827] antialiased selection:bg-[#1A4731] selection:text-white min-h-dvh">
     <div id="root">
       <div id="smartattend-preloader" style="min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #F8FAF9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; text-align: center; padding: 24px;">
-        <img src="/smartattend_logo.png" alt="SmartAttend Logo" style="width: 56px; height: 56px; margin-bottom: 16px; object-fit: contain;" />
+        <img src="/smartattend_logo_128.png" alt="SmartAttend Logo" width="56" height="56" style="width: 56px; height: 56px; margin-bottom: 16px; object-fit: contain;" />
         <h2 style="font-size: 18px; font-weight: 800; color: #111827; margin: 0 0 6px 0;">SmartAttend-AI</h2>
         <p style="font-size: 12px; color: #64748b; margin: 0 0 16px 0;">Initializing anti-proxy attendance engine...</p>
         <div style="width: 28px; height: 28px; border: 3px solid #e2e8f0; border-top-color: #1A4731; border-radius: 50%; animation: sa-spin 0.8s linear infinite;"></div>
@@ -39,11 +39,13 @@
     <script type="module" src="/src/main.jsx"></script>
     <script>
       // Fallback if main module fails to mount (e.g. server restarted or network offline)
+      window.__SMARTATTEND_LOADED__ = false;
       setTimeout(() => {
+        if (window.__SMARTATTEND_LOADED__) return;
         const preloader = document.getElementById('smartattend-preloader');
         if (preloader) {
           preloader.innerHTML = `
-            <img src="/smartattend_logo.png" alt="SmartAttend Logo" style="width: 56px; height: 56px; margin-bottom: 16px; object-fit: contain;" />
+            <img src="/smartattend_logo_128.png" alt="SmartAttend Logo" width="56" height="56" style="width: 56px; height: 56px; margin-bottom: 16px; object-fit: contain;" />
             <h2 style="font-size: 18px; font-weight: 800; color: #111827; margin: 0 0 6px 0;">SmartAttend-AI</h2>
             <div style="display: inline-block; padding: 4px 10px; border-radius: 9999px; background: rgba(244, 63, 94, 0.12); color: #e11d48; font-size: 11px; font-weight: 700; margin-bottom: 12px;">Server Offline / Connecting</div>
             <p style="font-size: 12px; color: #64748b; max-width: 320px; line-height: 1.5; margin: 0 0 18px 0;">The application server is offline or reconnecting. Auto-retrying every 2s...</p>
@@ -53,12 +55,12 @@
           `;
           setInterval(async () => {
             try {
-              const res = await fetch(window.location.origin, { method: 'HEAD', cache: 'no-store' });
+              const res = await fetch('/api/health', { method: 'GET', cache: 'no-store' });
               if (res.ok) window.location.reload();
             } catch(e) {}
           }, 2000);
         }
-      }, 4000);
+      }, 12000);
     </script>
   </body>
 </html>

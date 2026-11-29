@@ -250,7 +250,7 @@ export default function FacultyStudentRosterView({
             return (
               <div
                 key={s.roll_no || idx}
-                className={`bg-white rounded-xl p-3 border transition shadow-xs flex items-center justify-between gap-3 ${
+                className={`content-auto bg-white rounded-xl p-3 border transition shadow-xs flex items-center justify-between gap-3 ${
                   isPending
                     ? 'border-amber-300 ring-1 ring-amber-200'
                     : isPresent

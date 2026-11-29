@@ -71,11 +71,8 @@ export default function LoginDesktop({
 
   return (
     <div className="h-screen w-full relative flex flex-col justify-between font-sans overflow-hidden select-none bg-[#05140b]">
-      {/* Cinematic Campus Night Background */}
-      <div
-        className="absolute inset-0 bg-cover bg-center bg-no-repeat pointer-events-none"
-        style={{ backgroundImage: "url('/campus_bg.jpg')" }}
-      />
+      {/* Cinematic Campus Night Background with WebP/JPG Fallback */}
+      <div className="campus-cinematic-bg absolute inset-0 bg-cover bg-center bg-no-repeat pointer-events-none" />
       
       {/* Rich Dark Emerald Cinematic Filters Applied Back */}
       <div className="absolute inset-0 bg-[#061d11]/75 mix-blend-multiply pointer-events-none" />
@@ -95,11 +92,18 @@ export default function LoginDesktop({
         <header className="w-full flex items-center justify-between shrink-0">
           {/* Authentic SmartAttend Brand Logo */}
           <div className="flex items-center gap-3">
-            <img
-              src="/smartattend_logo.png"
-              alt="SmartAttend Logo"
-              className="w-10 h-10 sm:w-11 sm:h-11 object-contain drop-shadow-[0_4px_14px_rgba(16,185,129,0.35)] shrink-0"
-            />
+            <picture>
+              <source srcSet="/smartattend_logo_128.webp" type="image/webp" />
+              <img
+                src="/smartattend_logo_128.png"
+                alt="SmartAttend Logo"
+                width="44"
+                height="44"
+                loading="eager"
+                fetchpriority="high"
+                className="w-10 h-10 sm:w-11 sm:h-11 object-contain drop-shadow-[0_4px_14px_rgba(16,185,129,0.35)] shrink-0"
+              />
+            </picture>
             <span className="text-2xl sm:text-[26px] font-black tracking-tight text-white leading-none">
               SmartAttend
             </span>

@@ -92,11 +92,18 @@ export default function SmartAttendLoader({
           <div className="absolute left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_8px_#10B981] animate-smart-laser pointer-events-none" />
 
           {/* Official 3D Green Logo with breathing float */}
-          <img
-            src="/smartattend_logo.png"
-            alt="SmartAttend"
-            className={`${logoSizes[size]} object-contain animate-ambient-float transition-all`}
-          />
+          <picture>
+            <source srcSet="/smartattend_logo_128.webp" type="image/webp" />
+            <img
+              src="/smartattend_logo_128.png"
+              alt="SmartAttend"
+              width="56"
+              height="56"
+              loading="eager"
+              fetchpriority="high"
+              className={`${logoSizes[size]} object-contain animate-ambient-float transition-all`}
+            />
+          </picture>
         </div>
       </div>
 

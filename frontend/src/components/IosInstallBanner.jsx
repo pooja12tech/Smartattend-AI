@@ -33,7 +33,7 @@ export default function IosInstallBanner() {
       <div className="bg-white p-4 rounded-2xl border border-[#E5E7EB] shadow-2xl text-[#111827] text-xs space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5 font-semibold text-sm text-[#111827]">
-            <img src="/smartattend_logo.png" alt="SmartAttend" className="w-5 h-5 object-contain" />
+            <img src="/smartattend_logo_128.png" alt="SmartAttend" width="20" height="20" loading="lazy" className="w-5 h-5 object-contain" />
             <span>Install SmartAttend-AI on iOS</span>
           </div>
           <button

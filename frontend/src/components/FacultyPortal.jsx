@@ -1,6 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
-import confetti from 'canvas-confetti';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import {
   Play, Users, ShieldAlert, CheckCircle2, XCircle, Clock, AlertTriangle,
   RefreshCw, Smartphone, Search, Check, Sparkles, UserCheck, ShieldCheck, Square, MapPin,
@@ -9,24 +7,39 @@ import {
   ChevronRight, ChevronLeft, ArrowLeft, LogOut, Bell, Shield, BookOpen, AlertCircle, ArrowUpRight, User
 } from 'lucide-react';
 import { api, getWebSocketUrl, getSSEUrl } from '../api';
-import FacultyTimetable from './FacultyTimetable';
+
+// Essential Immediate Mobile Landing Components
 import FacultyBottomNav from './faculty/FacultyBottomNav';
 import FacultyDashboardView from './faculty/FacultyDashboardView';
-import FacultySessionSetupView from './faculty/FacultySessionSetupView';
-import FacultyTimetableMobileView from './faculty/FacultyTimetableMobileView';
-import FacultyLiveSessionView from './faculty/FacultyLiveSessionView';
-import FacultyStudentRosterView from './faculty/FacultyStudentRosterView';
-import FacultySessionSummaryView from './faculty/FacultySessionSummaryView';
-import FacultyInsightsView from './faculty/FacultyInsightsView';
-import FacultyGamificationView from './faculty/FacultyGamificationView';
+
+// Lazy-Loaded Mobile Secondary Views & Features (Code-Split on Demand)
+const FacultyTimetable = lazy(() => import('./FacultyTimetable'));
+const FacultySessionSetupView = lazy(() => import('./faculty/FacultySessionSetupView'));
+const FacultyTimetableMobileView = lazy(() => import('./faculty/FacultyTimetableMobileView'));
+const FacultyLiveSessionView = lazy(() => import('./faculty/FacultyLiveSessionView'));
+const FacultyStudentRosterView = lazy(() => import('./faculty/FacultyStudentRosterView'));
+const FacultySessionSummaryView = lazy(() => import('./faculty/FacultySessionSummaryView'));
+const FacultyInsightsView = lazy(() => import('./faculty/FacultyInsightsView'));
+const FacultyGamificationView = lazy(() => import('./faculty/FacultyGamificationView'));
+const QRCodeSVG = lazy(() => import('qrcode.react').then(m => ({ default: m.QRCodeSVG })));
 
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import DesktopLayout from '../desktop/DesktopLayout';
-import DesktopFacultyHome from '../desktop/faculty/DesktopFacultyHome';
 import { navigateToPath, parsePath } from '../router';
 import { toast } from './ui/Toast';
 import InstallAppButton from './InstallAppButton';
 import SmartAttendLoader from './ui/SmartAttendLoader';
+
+// Code-split desktop faculty layouts for mobile performance
+const DesktopLayout = lazy(() => import('../desktop/DesktopLayout'));
+const DesktopFacultyHome = lazy(() => import('../desktop/faculty/DesktopFacultyHome'));
+
+// Dynamic helper for celebration effects (Zero bundle overhead on initial load)
+const fireConfetti = async (options) => {
+  try {
+    const { default: confetti } = await import('canvas-confetti');
+    confetti(options);
+  } catch (e) {}
+};
 
 export default function FacultyPortal({ user, onLogout }) {
   const isDesktop = useMediaQuery('(min-width: 1024px)');
@@ -424,7 +437,7 @@ export default function FacultyPortal({ user, onLogout }) {
 
       if (res.auto_marked_count > 0) {
         if (soundEnabled) playArrivalChime();
-        confetti({
+        fireConfetti({
           particleCount: 100,
           spread: 85,
           origin: { y: 0.4 }
@@ -678,6 +691,11 @@ export default function FacultyPortal({ user, onLogout }) {
       }
     }
 
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      toast.error('You are currently offline. An active internet connection is required to start a lecture session.');
+      return;
+    }
+
     try {
       const res = await api.startSession({
         subject_name: targetSubject,
@@ -872,7 +890,7 @@ export default function FacultyPortal({ user, onLogout }) {
             if (soundEnabled) {
               playArrivalChime();
             }
-            confetti({
+            fireConfetti({
               particleCount: 55,
               spread: 75,
               origin: { y: 0.35 }
@@ -928,7 +946,7 @@ export default function FacultyPortal({ user, onLogout }) {
           if (soundEnabled) {
             playArrivalChime();
           }
-          confetti({
+          fireConfetti({
             particleCount: 55,
             spread: 75,
             origin: { y: 0.35 }
@@ -1234,6 +1252,7 @@ export default function FacultyPortal({ user, onLogout }) {
         </div>
 
         {/* Mobile Tab Content Container */}
+        <Suspense fallback={<SmartAttendLoader message="Loading faculty view..." />}>
         <div className="max-w-md mx-auto px-4 py-4 space-y-4">
 
           {/* TAB 1: HOME (Faculty Dashboard / Stepped Session Setup) */}
@@ -1484,6 +1503,7 @@ export default function FacultyPortal({ user, onLogout }) {
             </div>
           )}
         </div>
+        </Suspense>
 
         {/* Android Exit Confirmation Toast */}
         {exitToast && (
@@ -1548,57 +1568,59 @@ export default function FacultyPortal({ user, onLogout }) {
     ) : (
       /* =========================================================================
           FACULTY DESKTOP EXPERIENCE (>= 1024px Viewport)
-          Modern DesktopLayout + DesktopFacultyHome
+          Modern DesktopLayout + DesktopFacultyHome (Code-Split)
       ========================================================================= */
-      <DesktopLayout
-            user={user}
-            todayFormattedDate={todayFormattedDate}
-            isSessionActive={isSessionActive}
-            alertsCount={liveData?.counters?.alerts_count || 0}
-            onStartSessionClick={() => {
-              const currentOrNext = facultyTodaySchedule.find(c => c.is_current_slot) ||
-                facultyTodaySchedule.find(c => c.is_upcoming_slot) ||
-                facultyTodaySchedule[0];
-              handleStartSession(currentOrNext ? currentOrNext.subject_name : subject);
-            }}
-            onOpenProjector={() => setQrProjectorOpen(true)}
-            onLogout={onLogout}
-            onStartSession={(slot) => {
-              handleStartSession(slot?.subject_name || slot?.subject_code || subject);
-            }}
-          >
-            <DesktopFacultyHome
-                realtimeStatus={realtimeStatus}
+      <Suspense fallback={<SmartAttendLoader message="Loading desktop faculty portal..." />}>
+        <DesktopLayout
               user={user}
-              activeSession={activeSession}
+              todayFormattedDate={todayFormattedDate}
               isSessionActive={isSessionActive}
-              qrData={qrData}
-              liveData={liveData}
-              roster={roster}
-              todayClasses={facultyTodaySchedule}
-              loadingClasses={loadingSchedule}
-              highlightedSlot={
-                facultyTodaySchedule.find(c => c.is_current_slot) ||
-                facultyTodaySchedule.find(c => c.is_upcoming_slot) ||
-                facultyTodaySchedule[0] ||
-                null
-              }
-              facultyGps={facultyGps}
-              onRecalibrateGps={handleRecalibrateGps}
-              ultrasonicBeaconActive={ultrasonicBeaconActive}
-              onToggleUltrasonic={() => setUltrasonicBeaconActive(!ultrasonicBeaconActive)}
+              alertsCount={liveData?.counters?.alerts_count || 0}
+              onStartSessionClick={() => {
+                const currentOrNext = facultyTodaySchedule.find(c => c.is_current_slot) ||
+                  facultyTodaySchedule.find(c => c.is_upcoming_slot) ||
+                  facultyTodaySchedule[0];
+                handleStartSession(currentOrNext ? currentOrNext.subject_name : subject);
+              }}
+              onOpenProjector={() => setQrProjectorOpen(true)}
+              onLogout={onLogout}
               onStartSession={(slot) => {
                 handleStartSession(slot?.subject_name || slot?.subject_code || subject);
               }}
-              onEndSession={handleEndSession}
-              starting={starting}
-              ending={ending}
-              onOpenProjector={() => setQrProjectorOpen(true)}
-              onViewAllClasses={() => {
-                navigateToPath('/faculty/classes');
-              }}
-            />
-          </DesktopLayout>
+            >
+              <DesktopFacultyHome
+                  realtimeStatus={realtimeStatus}
+                user={user}
+                activeSession={activeSession}
+                isSessionActive={isSessionActive}
+                qrData={qrData}
+                liveData={liveData}
+                roster={roster}
+                todayClasses={facultyTodaySchedule}
+                loadingClasses={loadingSchedule}
+                highlightedSlot={
+                  facultyTodaySchedule.find(c => c.is_current_slot) ||
+                  facultyTodaySchedule.find(c => c.is_upcoming_slot) ||
+                  facultyTodaySchedule[0] ||
+                  null
+                }
+                facultyGps={facultyGps}
+                onRecalibrateGps={handleRecalibrateGps}
+                ultrasonicBeaconActive={ultrasonicBeaconActive}
+                onToggleUltrasonic={() => setUltrasonicBeaconActive(!ultrasonicBeaconActive)}
+                onStartSession={(slot) => {
+                  handleStartSession(slot?.subject_name || slot?.subject_code || subject);
+                }}
+                onEndSession={handleEndSession}
+                starting={starting}
+                ending={ending}
+                onOpenProjector={() => setQrProjectorOpen(true)}
+                onViewAllClasses={() => {
+                  navigateToPath('/faculty/classes');
+                }}
+              />
+            </DesktopLayout>
+      </Suspense>
       )}
 
       {/* Dedicated High-Contrast Fullscreen Projector Modal for Lecture Halls */}
@@ -1626,12 +1648,14 @@ export default function FacultyPortal({ user, onLogout }) {
 
             {/* Giant QR Code Display */}
             <div className="p-6 sm:p-8 rounded-3xl bg-white shadow-2xl shadow-emerald-500/20 border-8 border-slate-800">
-              <QRCodeSVG
-                value={qrData.qr_token}
-                size={340}
-                level="H"
-                includeMargin={true}
-              />
+              <Suspense fallback={<div className="w-[340px] h-[340px] flex items-center justify-center text-slate-400 text-sm">Generating Projector QR...</div>}>
+                <QRCodeSVG
+                  value={qrData.qr_token}
+                  size={340}
+                  level="H"
+                  includeMargin={true}
+                />
+              </Suspense>
             </div>
 
             {/* Live Progress Bar and Timer */}

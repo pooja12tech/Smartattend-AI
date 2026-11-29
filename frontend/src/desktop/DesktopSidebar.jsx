@@ -42,11 +42,17 @@ export default function DesktopSidebar({
       <div>
         <div className="h-16 px-4 flex items-center justify-between border-b border-slate-100">
           <div className="flex items-center gap-3 overflow-hidden">
-            <img
-              src="/smartattend_logo.png"
-              alt="SmartAttend Logo"
-              className="w-11 h-11 object-contain shrink-0"
-            />
+            <picture>
+              <source srcSet="/smartattend_logo_128.webp" type="image/webp" />
+              <img
+                src="/smartattend_logo_128.png"
+                alt="SmartAttend Logo"
+                width="44"
+                height="44"
+                loading="eager"
+                className="w-11 h-11 object-contain shrink-0"
+              />
+            </picture>
             {!collapsed && (
               <div className="hidden lg:block truncate">
                 <span className="text-sm font-extrabold text-[#111827] tracking-tight block leading-tight">

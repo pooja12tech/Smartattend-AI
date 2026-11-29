@@ -6,26 +6,30 @@ import {
   Calendar, LogOut
 } from 'lucide-react';
 import { api } from '../api';
-import AdminTimetableManagement from './AdminTimetableManagement';
 
+// Essential Immediate Mobile Landing Components
 import AdminBottomNav from './admin/AdminBottomNav';
 import AdminDashboardView from './admin/AdminDashboardView';
-import AdminLiveSessionsView from './admin/AdminLiveSessionsView';
-import AdminPendingReviewView from './admin/AdminPendingReviewView';
-import AdminManualMarkView from './admin/AdminManualMarkView';
-import AdminStudentsView from './admin/AdminStudentsView';
-import AdminFacultyView from './admin/AdminFacultyView';
-import AdminDepartmentsView from './admin/AdminDepartmentsView';
-import AdminTimetableMobileView from './admin/AdminTimetableMobileView';
-import AdminReportsView from './admin/AdminReportsView';
-import AdminSettingsView from './admin/AdminSettingsView';
+
+// Lazy-Loaded Admin Modules (Code-Split on Demand)
+const AdminTimetableManagement = React.lazy(() => import('./AdminTimetableManagement'));
+const AdminLiveSessionsView = React.lazy(() => import('./admin/AdminLiveSessionsView'));
+const AdminPendingReviewView = React.lazy(() => import('./admin/AdminPendingReviewView'));
+const AdminManualMarkView = React.lazy(() => import('./admin/AdminManualMarkView'));
+const AdminStudentsView = React.lazy(() => import('./admin/AdminStudentsView'));
+const AdminFacultyView = React.lazy(() => import('./admin/AdminFacultyView'));
+const AdminDepartmentsView = React.lazy(() => import('./admin/AdminDepartmentsView'));
+const AdminTimetableMobileView = React.lazy(() => import('./admin/AdminTimetableMobileView'));
+const AdminReportsView = React.lazy(() => import('./admin/AdminReportsView'));
+const AdminSettingsView = React.lazy(() => import('./admin/AdminSettingsView'));
 
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import DesktopAdminLayout from '../desktop/admin/DesktopAdminLayout';
 import Modal from './ui/Modal';
 import { toast } from './ui/Toast';
 import SmartAttendLoader from './ui/SmartAttendLoader';
 import { navigateToPath, replacePath, parsePath } from '../router';
+
+const DesktopAdminLayout = React.lazy(() => import('../desktop/admin/DesktopAdminLayout'));
 
 export default function AdminPortal({ user, onLogout }) {
   const isDesktop = useMediaQuery('(min-width: 1024px)');
@@ -777,6 +781,7 @@ export default function AdminPortal({ user, onLogout }) {
     <>
       {!isDesktop ? (
         <div className="min-h-dvh bg-[#F8FAF9] text-[#111827] px-3.5 pt-3 pb-24">
+        <React.Suspense fallback={<SmartAttendLoader message="Loading admin module..." />}>
         {mobileScreen === 'dashboard' && (
           <AdminDashboardView
             user={user}
@@ -910,6 +915,7 @@ export default function AdminPortal({ user, onLogout }) {
             onLogout={handleOpenLogoutConfirm}
           />
         )}
+        </React.Suspense>
 
         {/* Curved Mobile Bottom Navigation */}
         <AdminBottomNav
@@ -920,6 +926,7 @@ export default function AdminPortal({ user, onLogout }) {
         />
       </div>
     ) : (
+      <React.Suspense fallback={<SmartAttendLoader message="Loading desktop admin portal..." />}>
       <DesktopAdminLayout
             user={user}
             todayFormattedDate={todayFormattedDate}
@@ -948,6 +955,7 @@ export default function AdminPortal({ user, onLogout }) {
             }}
             onLogout={onLogout}
         />
+      </React.Suspense>
       )}
 
       {/* Modal: Add User (Student or Teacher) */}

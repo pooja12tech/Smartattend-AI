@@ -101,7 +101,7 @@ export default function StudentAttendanceHistoryView({
             return (
               <div
                 key={log.id || idx}
-                className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm flex items-center justify-between gap-3"
+                className="content-auto bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className={`w-11 h-11 rounded-xl ${styles.bg} ${styles.text} border ${styles.border} flex items-center justify-center shrink-0`}>

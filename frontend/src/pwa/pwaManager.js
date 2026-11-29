@@ -92,6 +92,19 @@ export function applyPwaUpdate() {
   }
 }
 
+// Session destruction on logout (clears session storage and notifies SW)
+export function clearPwaUserData() {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.clear();
+  } catch (_) {}
+  if (swRegistration && swRegistration.active) {
+    try {
+      swRegistration.active.postMessage({ type: 'CLEAR_USER_SESSION' });
+    } catch (_) {}
+  }
+}
+
 // 2. Hardened Self-Healing Chunk Recovery
 // Trigger ONLY on genuine dynamic module/chunk import errors, NEVER on generic "Failed to fetch" (API errors).
 // Max 1 reload per session, and NEVER while student is in attendance flow.

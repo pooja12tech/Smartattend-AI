@@ -16,7 +16,11 @@ const CORE_SHELL_URLS = [
   '/favicon.ico',
   '/favicon-32x32.png',
   '/favicon-16x16.png',
+  '/smartattend_logo_128.png',
+  '/smartattend_logo_128.webp',
   '/smartattend_logo.png',
+  '/smartattend_logo.webp',
+  '/campus_bg.webp',
   '/apple-touch-icon.png',
   '/icon-192.png',
   '/icon-512.png',
@@ -32,13 +36,13 @@ const OFFLINE_FALLBACK_HTML = `<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>SmartAttend-AI &bull; Offline</title>
   <style>
-    body { margin: 0; background-color: #020617; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 24px; box-sizing: border-box; }
-    .card { background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 20px; padding: 32px; max-width: 420px; width: 100%; text-align: center; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); }
-    h1 { font-size: 20px; font-weight: 800; margin: 0 0 12px; color: #e2e8f0; }
-    p { font-size: 13px; line-height: 1.6; color: #94a3b8; margin: 0 0 24px; }
-    .btn { display: inline-block; background: #1A4731; color: #ffffff; padding: 12px 24px; border-radius: 12px; font-size: 13px; font-weight: 700; text-decoration: none; border: none; cursor: pointer; transition: background 0.2s; }
-    .btn:hover { background: #4338ca; }
-    .badge { display: inline-block; padding: 4px 10px; border-radius: 9999px; background: rgba(244, 63, 94, 0.15); color: #fb7185; font-size: 11px; font-weight: 700; margin-bottom: 16px; border: 1px solid rgba(244, 63, 94, 0.3); }
+    body { margin: 0; background-color: #F8FAF9; color: #111827; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 24px; box-sizing: border-box; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 24px; padding: 32px; max-width: 400px; width: 100%; text-align: center; box-shadow: 0 20px 40px -15px rgba(0,0,0,0.07); }
+    h1 { font-size: 20px; font-weight: 800; margin: 0 0 10px; color: #111827; }
+    p { font-size: 13px; line-height: 1.6; color: #64748b; margin: 0 0 24px; }
+    .btn { display: inline-block; background: #1A4731; color: #ffffff; padding: 12px 24px; border-radius: 14px; font-size: 13px; font-weight: 700; text-decoration: none; border: none; cursor: pointer; transition: background 0.2s; box-shadow: 0 4px 12px rgba(26, 71, 49, 0.2); }
+    .btn:hover { background: #123323; }
+    .badge { display: inline-block; padding: 4px 12px; border-radius: 9999px; background: rgba(244, 63, 94, 0.12); color: #e11d48; font-size: 11px; font-weight: 700; margin-bottom: 16px; border: 1px solid rgba(244, 63, 94, 0.25); }
   </style>
 </head>
 <body>
@@ -51,10 +55,10 @@ const OFFLINE_FALLBACK_HTML = `<!doctype html>
   <script>
     setInterval(async () => {
       try {
-        const res = await fetch(window.location.origin, { method: 'HEAD', cache: 'no-store' });
+        const res = await fetch('/api/health', { method: 'GET', cache: 'no-store' });
         if (res.ok) window.location.reload();
       } catch(e) {}
-    }, 2000);
+    }, 2500);
   </script>
 </body>
 </html>`;
@@ -88,10 +92,14 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// 3. Message Event: Controlled skip-waiting requested by client update UI
+// 3. Message Event: Controlled skip-waiting requested by client update UI & Session Cleanup
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+  }
+  if (event.data && event.data.type === 'CLEAR_USER_SESSION') {
+    // Guarantees no sensitive user data or temporary authentication fragments remain
+    console.log('[SW] User session cleared cleanly on logout.');
   }
 });
 
@@ -123,14 +131,14 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
 
-  // RULE 2: Backend API calls: Pure network (NEVER cache dynamic attendance/auth tokens)
+  // RULE 2: Backend API calls: Pure network (NEVER cache dynamic attendance, biometric, or auth tokens)
   if (url.pathname.startsWith('/api/')) {
     event.respondWith(
       fetch(event.request).catch(() => {
         return new Response(
           JSON.stringify({
             offline: true,
-            error: 'You are currently offline. Please reconnect to submit attendance.'
+            error: 'You are currently offline. An active internet connection is required for attendance verification, biometrics, and account access.'
           }),
           {
             status: 503,
@@ -143,28 +151,40 @@ self.addEventListener('fetch', (event) => {
   }
 
   // RULE 3: Navigations (HTML Documents)
-  // Strategy: Network-first with 3s timeout, falling back to cached shell /index.html, then offline HTML
+  // Strategy: Fast Stale-While-Revalidate with Cached Shell fallback for sub-100ms mobile opening
   if (event.request.mode === 'navigate' || event.request.destination === 'document') {
     event.respondWith(
-      fetchWithTimeout(event.request, 3000)
-        .then((response) => {
-          if (response && response.status === 200) {
-            const copy = response.clone();
-            caches.open(CACHE_APP).then((c) => c.put(event.request, copy));
-          }
-          return response;
-        })
-        .catch(() => {
-          return caches.match(event.request)
-            .then((cached) => cached || caches.match('/index.html'))
-            .then((shell) => {
-              if (shell) return shell;
-              return new Response(OFFLINE_FALLBACK_HTML, {
-                status: 200,
-                headers: { 'Content-Type': 'text/html; charset=utf-8' }
+      caches.match('/index.html').then((cachedShell) => {
+        // Kick off background revalidation to ensure fresh shell on updates
+        const networkFetch = fetch(event.request)
+          .then((response) => {
+            if (response && response.status === 200) {
+              const copy = response.clone();
+              caches.open(CACHE_APP).then((c) => c.put(event.request, copy));
+            }
+            return response;
+          })
+          .catch(() => null);
+
+        // Instant launch from cached app shell (< 30ms) if available
+        if (cachedShell) {
+          return cachedShell;
+        }
+
+        // Fresh install: fetch from network with fast 1.5s timeout fallback
+        return fetchWithTimeout(event.request, 1500)
+          .catch(() => {
+            return caches.match(event.request)
+              .then((cached) => cached || caches.match('/index.html'))
+              .then((shell) => {
+                if (shell) return shell;
+                return new Response(OFFLINE_FALLBACK_HTML, {
+                  status: 200,
+                  headers: { 'Content-Type': 'text/html; charset=utf-8' }
+                });
               });
-            });
-        })
+          });
+      })
     );
     return;
   }

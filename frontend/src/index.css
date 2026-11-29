@@ -224,12 +224,10 @@ body {
 
 @keyframes pwa-ambient-float {
   0%, 100% {
-    transform: translateY(0px) scale(1);
-    filter: drop-shadow(0 8px 16px rgba(16, 185, 129, 0.2));
+    transform: translate3d(0, 0, 0) scale(1);
   }
   50% {
-    transform: translateY(-4px) scale(1.02);
-    filter: drop-shadow(0 14px 24px rgba(16, 185, 129, 0.32));
+    transform: translate3d(0, -4px, 0) scale(1.02);
   }
 }
 
@@ -311,9 +309,25 @@ body {
 .touch-card-interactive {
   transition: transform 0.16s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.16s ease, background-color 0.16s ease;
   will-change: transform;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  transform: translateZ(0);
 }
 .touch-card-interactive:active {
-  transform: scale(0.975);
+  transform: scale(0.975) translateZ(0);
+}
+
+/* Mobile list layout containment & viewport skipping */
+.content-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 88px;
+}
+
+/* Cinematic Campus Login Background with WebP & JPG Fallback */
+.campus-cinematic-bg {
+  background-image: url('/campus_bg.jpg');
+  background-image: -webkit-image-set(url('/campus_bg.webp') 1x, url('/campus_bg.jpg') 1x);
+  background-image: image-set(url('/campus_bg.webp') type('image/webp'), url('/campus_bg.jpg') type('image/jpeg'));
 }
 
 /* ========================================================

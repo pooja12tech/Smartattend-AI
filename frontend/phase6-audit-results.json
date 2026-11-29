@@ -1,0 +1,428 @@
+{
+  "bundle": {
+    "totalJsSizeKb": "1323.41",
+    "totalCssSizeKb": "104.31",
+    "totalBundleSizeKb": "1427.72",
+    "indexJsChunk": {
+      "file": "index-BPxZcRym.js",
+      "sizeKb": "37.22",
+      "bytes": 38109
+    },
+    "jsChunks": [
+      {
+        "file": "vendor-html5-qrcode-CM4Y2a1w.js",
+        "sizeKb": "366.08",
+        "bytes": 374867
+      },
+      {
+        "file": "vendor-react-CsExAuMI.js",
+        "sizeKb": "138.63",
+        "bytes": 141955
+      },
+      {
+        "file": "StudentPortal-ClLbO-_w.js",
+        "sizeKb": "63.43",
+        "bytes": 64949
+      },
+      {
+        "file": "DesktopAdminLayout-wn9_xxjZ.js",
+        "sizeKb": "58.74",
+        "bytes": 60145
+      },
+      {
+        "file": "FacultyPortal-CME-AW5p.js",
+        "sizeKb": "51.70",
+        "bytes": 52941
+      },
+      {
+        "file": "DesktopLayout-vZcuHJeX.js",
+        "sizeKb": "45.25",
+        "bytes": 46332
+      },
+      {
+        "file": "vendor-lucide-DF8Yw_xI.js",
+        "sizeKb": "44.90",
+        "bytes": 45975
+      },
+      {
+        "file": "AdminPortal-2bAp3eCo.js",
+        "sizeKb": "43.59",
+        "bytes": 44632
+      },
+      {
+        "file": "AdminTimetableManagement-t6OhyQZe.js",
+        "sizeKb": "38.92",
+        "bytes": 39852
+      },
+      {
+        "file": "index-BPxZcRym.js",
+        "sizeKb": "37.22",
+        "bytes": 38109
+      },
+      {
+        "file": "GamificationHubView-Cw7GUzUT.js",
+        "sizeKb": "35.83",
+        "bytes": 36695
+      },
+      {
+        "file": "DesktopFacultyHome-CusbUBrw.js",
+        "sizeKb": "34.39",
+        "bytes": 35216
+      },
+      {
+        "file": "FacultyInsightsView-LQHxATuH.js",
+        "sizeKb": "26.77",
+        "bytes": 27417
+      },
+      {
+        "file": "StudentAttendanceFlow-CaKTe4c8.js",
+        "sizeKb": "22.61",
+        "bytes": 23155
+      },
+      {
+        "file": "FacultyTimetable-x_ERnkHS.js",
+        "sizeKb": "21.95",
+        "bytes": 22478
+      },
+      {
+        "file": "DesktopStudentHome-Ck5RRDFs.js",
+        "sizeKb": "19.45",
+        "bytes": 19921
+      },
+      {
+        "file": "vendor-qrcode-react-Ddh2oLzy.js",
+        "sizeKb": "16.32",
+        "bytes": 16710
+      },
+      {
+        "file": "FacultyGamificationView-CUPA6-Jn.js",
+        "sizeKb": "15.71",
+        "bytes": 16086
+      },
+      {
+        "file": "FacultyStudentRosterView-BRyXgqk9.js",
+        "sizeKb": "15.62",
+        "bytes": 15994
+      },
+      {
+        "file": "AdminStudentsView-nK1sslCD.js",
+        "sizeKb": "15.60",
+        "bytes": 15975
+      },
+      {
+        "file": "LoginDesktop-Ski3vDlg.js",
+        "sizeKb": "15.47",
+        "bytes": 15837
+      },
+      {
+        "file": "AdminLiveSessionsView-iLkCnWjd.js",
+        "sizeKb": "13.94",
+        "bytes": 14277
+      },
+      {
+        "file": "LoginView-BtarkWWA.js",
+        "sizeKb": "13.43",
+        "bytes": 13753
+      },
+      {
+        "file": "FacultyLiveSessionView-CFLcC9q9.js",
+        "sizeKb": "11.65",
+        "bytes": 11931
+      },
+      {
+        "file": "FacultySessionSetupView-BttWWzkC.js",
+        "sizeKb": "10.69",
+        "bytes": 10949
+      },
+      {
+        "file": "confetti.module-BJU5BvJN.js",
+        "sizeKb": "10.44",
+        "bytes": 10686
+      },
+      {
+        "file": "AdminPendingReviewView-CfKPUHJc.js",
+        "sizeKb": "9.54",
+        "bytes": 9773
+      },
+      {
+        "file": "AdminSettingsView-DhqwcPDq.js",
+        "sizeKb": "8.49",
+        "bytes": 8696
+      },
+      {
+        "file": "FacultyTimetableMobileView-BJXXL7Jn.js",
+        "sizeKb": "7.26",
+        "bytes": 7436
+      },
+      {
+        "file": "DesktopStudentProfile-Brg5gb2S.js",
+        "sizeKb": "7.12",
+        "bytes": 7287
+      },
+      {
+        "file": "AdminManualMarkView-DX1CEoWB.js",
+        "sizeKb": "6.95",
+        "bytes": 7121
+      },
+      {
+        "file": "AdminFacultyView-CJ3K1WQR.js",
+        "sizeKb": "6.74",
+        "bytes": 6900
+      },
+      {
+        "file": "AdminReportsView-CpRbu6oP.js",
+        "sizeKb": "6.52",
+        "bytes": 6672
+      },
+      {
+        "file": "DesktopStudentHistory-BN4qi1pn.js",
+        "sizeKb": "6.13",
+        "bytes": 6282
+      },
+      {
+        "file": "FacultySessionSummaryView-Cm0mg7H_.js",
+        "sizeKb": "5.70",
+        "bytes": 5836
+      },
+      {
+        "file": "StudentSettingsView-uTtmwsiQ.js",
+        "sizeKb": "5.59",
+        "bytes": 5723
+      },
+      {
+        "file": "DesktopStudentClasses-XnHKraKq.js",
+        "sizeKb": "5.55",
+        "bytes": 5684
+      },
+      {
+        "file": "StudentProfileView-DhmFIjNt.js",
+        "sizeKb": "5.25",
+        "bytes": 5376
+      },
+      {
+        "file": "DesktopStudentTopBar-CUxsgJbC.js",
+        "sizeKb": "5.01",
+        "bytes": 5127
+      },
+      {
+        "file": "DesktopStudentAttendance-7yjGI9r8.js",
+        "sizeKb": "4.89",
+        "bytes": 5008
+      },
+      {
+        "file": "StudentActiveSessionView-BRwkQzBc.js",
+        "sizeKb": "4.55",
+        "bytes": 4658
+      },
+      {
+        "file": "DesktopStudentSidebar-BxiMDAFF.js",
+        "sizeKb": "4.47",
+        "bytes": 4575
+      },
+      {
+        "file": "AdminTimetableMobileView-CDbMXKYd.js",
+        "sizeKb": "4.47",
+        "bytes": 4573
+      },
+      {
+        "file": "AdminDepartmentsView-CVhXgqRL.js",
+        "sizeKb": "4.46",
+        "bytes": 4572
+      },
+      {
+        "file": "StudentClassesView-BrBONzua.js",
+        "sizeKb": "4.07",
+        "bytes": 4165
+      },
+      {
+        "file": "StudentAttendanceHistoryView-DwtVtQJd.js",
+        "sizeKb": "3.90",
+        "bytes": 3990
+      },
+      {
+        "file": "StudentNotificationsView-DkRg-ZAd.js",
+        "sizeKb": "3.47",
+        "bytes": 3554
+      },
+      {
+        "file": "DesktopMobileOnlyModal-wLZfLNcY.js",
+        "sizeKb": "3.33",
+        "bytes": 3407
+      },
+      {
+        "file": "StudentSubjectAttendanceView-D1mZ0_VN.js",
+        "sizeKb": "3.16",
+        "bytes": 3236
+      },
+      {
+        "file": "StudentPersonalInfoView-BvqK0QIX.js",
+        "sizeKb": "2.33",
+        "bytes": 2383
+      },
+      {
+        "file": "Modal-CSd06C7m.js",
+        "sizeKb": "2.09",
+        "bytes": 2136
+      },
+      {
+        "file": "InstallAppButton-lblK51oK.js",
+        "sizeKb": "2.04",
+        "bytes": 2093
+      },
+      {
+        "file": "StudentAcademicDetailsView-BPIote7K.js",
+        "sizeKb": "2.02",
+        "bytes": 2073
+      }
+    ],
+    "cssChunks": [
+      {
+        "file": "index-DnJzwsBO.css",
+        "sizeKb": "104.31",
+        "bytes": 106812
+      }
+    ]
+  },
+  "scenarios": [
+    {
+      "label": "Mobile First Visit (Empty Cache)",
+      "loadDurationMs": 522,
+      "ttfb": 2,
+      "fp": null,
+      "fcp": 269,
+      "lcp": 269,
+      "domContentLoaded": 269,
+      "loadEvent": 386,
+      "cls": 0,
+      "resourcesCount": 10,
+      "network": {
+        "requestsCount": 21,
+        "totalTransferredKb": "106.91",
+        "jsTransferredKb": "0.00",
+        "cssTransferredKb": "0.00",
+        "imageTransferredKb": "58.20",
+        "fontTransferredKb": "47.30"
+      }
+    },
+    {
+      "label": "Mobile Repeat Visit (Cached)",
+      "loadDurationMs": 43,
+      "ttfb": 2,
+      "fp": 928,
+      "fcp": 928,
+      "lcp": 928,
+      "domContentLoaded": 34,
+      "loadEvent": 36,
+      "cls": 0,
+      "resourcesCount": 12,
+      "network": {
+        "requestsCount": 11,
+        "totalTransferredKb": "77.10",
+        "jsTransferredKb": "0.00",
+        "cssTransferredKb": "0.00",
+        "imageTransferredKb": "29.10",
+        "fontTransferredKb": "47.30"
+      }
+    },
+    {
+      "label": "Desktop First Visit (Empty Cache)",
+      "loadDurationMs": 138,
+      "ttfb": 2,
+      "fp": 572,
+      "fcp": 572,
+      "lcp": 572,
+      "domContentLoaded": 45,
+      "loadEvent": 102,
+      "cls": 0,
+      "resourcesCount": 13,
+      "network": {
+        "requestsCount": 27,
+        "totalTransferredKb": "371.80",
+        "jsTransferredKb": "0.00",
+        "cssTransferredKb": "0.00",
+        "imageTransferredKb": "322.88",
+        "fontTransferredKb": "47.13"
+      }
+    },
+    {
+      "label": "Mobile 4G + 4x CPU Throttled",
+      "loadDurationMs": 399,
+      "ttfb": 4,
+      "fp": 136,
+      "fcp": 144,
+      "lcp": 144,
+      "domContentLoaded": 158,
+      "loadEvent": 268,
+      "cls": 0,
+      "resourcesCount": 11,
+      "network": {
+        "requestsCount": 20,
+        "totalTransferredKb": "106.23",
+        "jsTransferredKb": "0.00",
+        "cssTransferredKb": "0.00",
+        "imageTransferredKb": "58.20",
+        "fontTransferredKb": "47.13"
+      }
+    },
+    {
+      "label": "Student Dashboard (Authenticated)",
+      "loadDurationMs": 50,
+      "ttfb": 3,
+      "fp": 48,
+      "fcp": 48,
+      "lcp": 48,
+      "domContentLoaded": 42,
+      "loadEvent": 43,
+      "cls": 0,
+      "resourcesCount": 12,
+      "network": {
+        "requestsCount": 12,
+        "totalTransferredKb": "76.60",
+        "jsTransferredKb": "0.00",
+        "cssTransferredKb": "0.00",
+        "imageTransferredKb": "29.10",
+        "fontTransferredKb": "47.13"
+      }
+    },
+    {
+      "label": "Faculty Dashboard (Authenticated)",
+      "loadDurationMs": 39,
+      "ttfb": 2,
+      "fp": 40,
+      "fcp": 40,
+      "lcp": 40,
+      "domContentLoaded": 33,
+      "loadEvent": 33,
+      "cls": 0,
+      "resourcesCount": 14,
+      "network": {
+        "requestsCount": 14,
+        "totalTransferredKb": "76.58",
+        "jsTransferredKb": "0.00",
+        "cssTransferredKb": "0.00",
+        "imageTransferredKb": "29.10",
+        "fontTransferredKb": "47.13"
+      }
+    },
+    {
+      "label": "Admin Dashboard (Authenticated)",
+      "loadDurationMs": 47,
+      "ttfb": 3,
+      "fp": 656,
+      "fcp": 656,
+      "lcp": 656,
+      "domContentLoaded": 34,
+      "loadEvent": 37,
+      "cls": 0,
+      "resourcesCount": 17,
+      "network": {
+        "requestsCount": 17,
+        "totalTransferredKb": "142.50",
+        "jsTransferredKb": "0.00",
+        "cssTransferredKb": "0.00",
+        "imageTransferredKb": "29.10",
+        "fontTransferredKb": "47.13"
+      }
+    }
+  ]
+}

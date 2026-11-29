@@ -53,7 +53,7 @@ export default function StudentSubjectAttendanceView({
           return (
             <div
               key={idx}
-              className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm space-y-2.5"
+              className="content-auto bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm space-y-2.5"
             >
               <div className="flex items-center justify-between">
                 <div>

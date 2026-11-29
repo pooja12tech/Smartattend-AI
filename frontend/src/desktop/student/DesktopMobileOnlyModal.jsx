@@ -20,7 +20,7 @@ export default function DesktopMobileOnlyModal({ isOpen, onClose }) {
         {/* Header Icon & Tag */}
         <div className="space-y-3">
           <div className="flex items-center gap-3">
-            <img src="/smartattend_logo.png" alt="SmartAttend" className="w-11 h-11 object-contain shrink-0" />
+            <img src="/smartattend_logo_128.png" alt="SmartAttend" width="44" height="44" loading="lazy" className="w-11 h-11 object-contain shrink-0" />
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 uppercase tracking-wider">
               Anti-Proxy Security Policy
             </span>

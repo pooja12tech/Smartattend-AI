@@ -95,7 +95,7 @@ export default function StudentClassesView({
               <div
                 key={cls.id || idx}
                 onClick={() => onOpenSession && onOpenSession(cls)}
-                className={`bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm transition active:scale-[0.97] hover:border-slate-300 ${
+                className={`content-auto bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm transition active:scale-[0.97] hover:border-slate-300 ${
                   isOngoing ? 'ring-1 ring-emerald-400 bg-emerald-50/20 cursor-pointer' : ''
                 }`}
               >

@@ -85,17 +85,34 @@ def login_rate_limit_key(request: Request) -> str:
 
 limiter = Limiter(key_func=login_rate_limit_key)
 
+_face_validity_cache = {}  # str(user_id) -> (timestamp, bool)
+
+def invalidate_face_validity_cache(user_id=None):
+    global _face_validity_cache
+    if user_id:
+        _face_validity_cache.pop(str(user_id), None)
+    else:
+        _face_validity_cache.clear()
+
 def check_face_enrolled_and_valid(db: Session, user_id) -> bool:
-    """Verifies that an enrolled face exists AND can be successfully decrypted with the active system key."""
+    """Verifies that an enrolled face exists AND can be successfully decrypted with the active system key (Cached 60s)."""
     if not user_id:
         return False
+    now = time.time()
+    cached = _face_validity_cache.get(str(user_id))
+    if cached and (now - cached[0]) < 60.0:
+        return cached[1]
     fe = db.query(FaceEnrollment).filter(FaceEnrollment.user_id == user_id).first()
     if not fe or not fe.embedding:
+        _face_validity_cache[str(user_id)] = (now, False)
         return False
     try:
         dec = face_service.decrypt_embedding(bytes(fe.embedding))
-        return dec is not None and len(dec) == 512
+        valid = dec is not None and len(dec) == 512
+        _face_validity_cache[str(user_id)] = (now, valid)
+        return valid
     except Exception:
+        _face_validity_cache[str(user_id)] = (now, False)
         return False
 
 app = FastAPI(
@@ -600,6 +617,14 @@ def check_and_generate_attendance_notifications(
     cutoff_ratio = target_criteria / 100.0
     denom = max(0.01, 1.0 - cutoff_ratio)
 
+    # Fetch active notifications in a single batch query
+    all_notifs = db.query(StudentNotification).filter(
+        StudentNotification.roll_no == user.roll_no,
+        StudentNotification.is_dismissed == False
+    ).order_by(StudentNotification.created_at.desc()).all()
+    existing_by_code = {n.subject_code: n for n in all_notifs}
+    needs_commit = False
+
     # 1. Check Overall Aggregate Attendance
     stats = db.query(StudentStats).filter(StudentStats.user_id == user.id).first()
     if stats and stats.total_lectures > 0 and stats.current_attendance_pct < alert_threshold:
@@ -616,18 +641,16 @@ def check_and_generate_attendance_notifications(
             f"to climb back to {target_criteria}% and fulfill the university eligibility criteria."
         )
 
-        existing = db.query(StudentNotification).filter(
-            StudentNotification.roll_no == user.roll_no,
-            StudentNotification.subject_code == "OVERALL",
-            StudentNotification.is_dismissed == False
-        ).first()
+        existing = existing_by_code.get("OVERALL")
 
         if existing:
-            existing.current_pct = pct
-            existing.classes_needed = needed
-            existing.message = message
-            existing.created_at = now
-            existing.is_read = False
+            if existing.current_pct != pct or existing.classes_needed != needed:
+                existing.current_pct = pct
+                existing.classes_needed = needed
+                existing.message = message
+                existing.created_at = now
+                existing.is_read = False
+                needs_commit = True
         else:
             notif = StudentNotification(
                 user_id=user.id,
@@ -647,6 +670,9 @@ def check_and_generate_attendance_notifications(
                 created_at=now
             )
             db.add(notif)
+            all_notifs.insert(0, notif)
+            existing_by_code["OVERALL"] = notif
+            needs_commit = True
 
     # 2. Check Each Enrolled Subject
     enrollments = db.query(StudentSubjectEnrollment).filter(
@@ -670,18 +696,16 @@ def check_and_generate_attendance_notifications(
                 f"to recover to {target_criteria}% and fulfill the criteria."
             )
 
-            existing = db.query(StudentNotification).filter(
-                StudentNotification.roll_no == user.roll_no,
-                StudentNotification.subject_code == enr.subject_code,
-                StudentNotification.is_dismissed == False
-            ).first()
+            existing = existing_by_code.get(enr.subject_code)
 
             if existing:
-                existing.current_pct = s_pct
-                existing.classes_needed = s_needed
-                existing.message = message
-                existing.created_at = now
-                existing.is_read = False
+                if existing.current_pct != s_pct or existing.classes_needed != s_needed:
+                    existing.current_pct = s_pct
+                    existing.classes_needed = s_needed
+                    existing.message = message
+                    existing.created_at = now
+                    existing.is_read = False
+                    needs_commit = True
             else:
                 notif = StudentNotification(
                     user_id=user.id,
@@ -701,13 +725,12 @@ def check_and_generate_attendance_notifications(
                     created_at=now
                 )
                 db.add(notif)
+                all_notifs.insert(0, notif)
+                existing_by_code[enr.subject_code] = notif
+                needs_commit = True
 
-    db.commit()
-
-    all_notifs = db.query(StudentNotification).filter(
-        StudentNotification.roll_no == user.roll_no,
-        StudentNotification.is_dismissed == False
-    ).order_by(StudentNotification.created_at.desc()).all()
+    if needs_commit:
+        db.commit()
 
     return all_notifs
 
@@ -1412,11 +1435,19 @@ def check_session_faculty_ownership(session: LectureSession, current_user: User,
 # API Endpoints
 # ==============================================================================
 
+_last_health_check = {"time": 0.0, "data": None}
+
 @app.get("/")
 @app.get("/api/health")
 def root():
+    now = time.time()
+    if _last_health_check["data"] and (now - _last_health_check["time"]) < 15.0:
+        cached = dict(_last_health_check["data"])
+        cached["timestamp"] = datetime.now(timezone.utc).isoformat()
+        return cached
+
     conn_info = check_postgres_connection()
-    return {
+    result = {
         "system": "SmartAttend-AI Backend",
         "status": "ONLINE",
         "version": "2.0.0",
@@ -1425,6 +1456,9 @@ def root():
         "database_status": conn_info.get("status"),
         "timestamp": datetime.now(timezone.utc).isoformat()
     }
+    _last_health_check["time"] = now
+    _last_health_check["data"] = result
+    return result
 
 # ------------------------------------------------------------------------------
 # 1a. GET /api/demo-accounts (Public Endpoint for Demo Credentials)
@@ -2494,6 +2528,7 @@ def mark_attendance(
 
         student.updated_at = timestamp_now
         db.commit()
+        invalidate_student_dashboard_cache(student.roll_no)
 
         # Real-Time: Broadcast newly verified attendance immediately to live faculty roster
         broadcast_manager.broadcast_to_session(session.session_id, {
@@ -2689,6 +2724,8 @@ def enroll_face(
         db.add(enrollment)
     current_user.updated_at = now
     db.commit()
+    invalidate_face_validity_cache(current_user.id)
+    invalidate_student_dashboard_cache(current_user.roll_no)
 
 
     return {
@@ -3214,6 +3251,15 @@ def get_fraud_syndicate_intel(
 # ------------------------------------------------------------------------------
 # 5. GET /api/student/{roll_no}/dashboard
 # ------------------------------------------------------------------------------
+_student_dashboard_cache = {}  # str(roll_no).upper() -> (timestamp, dict)
+
+def invalidate_student_dashboard_cache(roll_no=None):
+    global _student_dashboard_cache
+    if roll_no:
+        _student_dashboard_cache.pop(str(roll_no).upper(), None)
+    else:
+        _student_dashboard_cache.clear()
+
 @app.get("/api/student/{roll_no}/dashboard")
 def student_dashboard(
     roll_no: str,
@@ -3226,6 +3272,12 @@ def student_dashboard(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied. Students can only view their own dashboard."
         )
+
+    now_ts = time.time()
+    cache_key = roll_no.upper()
+    cached = _student_dashboard_cache.get(cache_key)
+    if cached and (now_ts - cached[0]) < 5.0:
+        return cached[1]
 
     student = db.query(User).filter(
         (User.roll_no == roll_no) | (User.roll_no.in_(req_aliases))
@@ -3316,7 +3368,7 @@ def student_dashboard(
     unread_notifs_count = sum(1 for n in active_notifications if not n.is_read)
     primary_alert = next((n.to_dict() for n in active_notifications if n.severity == "CRITICAL" and not n.is_dismissed), None)
 
-    return {
+    dashboard_data = {
         "student": {
             "roll_no": student.roll_no,
             "name": student.name,
@@ -3340,6 +3392,8 @@ def student_dashboard(
         "unread_notifications_count": unread_notifs_count,
         "attendance_alert": primary_alert
     }
+    _student_dashboard_cache[cache_key] = (now_ts, dashboard_data)
+    return dashboard_data
 
 # ------------------------------------------------------------------------------
 # 5b. POST /api/student/{roll_no}/simulate (The Bunk Calculator & Predictive Safety Simulator)
@@ -3699,10 +3753,13 @@ def admin_overview(
     att_percentages = [s.current_attendance_pct for s in all_stats]
     sys_avg_attendance = round(float(np.mean(att_percentages)), 1) if att_percentages else 0.0
 
+    # Index stats in-memory by user_id to eliminate N+1 DB queries per student
+    stats_by_user = {s.user_id: s for s in all_stats}
+
     # ML Defaulter Risk Evaluation across all students
     high_risk_defaulters = []
     for s in students:
-        s_stats_obj = db.query(StudentStats).filter(StudentStats.user_id == s.id).first()
+        s_stats_obj = stats_by_user.get(s.id)
         stats_dict = s_stats_obj.to_dict() if s_stats_obj else {}
         risk = evaluate_student_risk(stats_dict)
         if risk["will_be_defaulter"] == 1 or risk["risk_level"] in ["CRITICAL", "WARNING"]:
@@ -3774,12 +3831,26 @@ def get_admin_pending_reviews(
         AttendanceRecord.status == "PENDING_APPROVAL"
     ).order_by(AttendanceRecord.marked_at.desc()).limit(100).all()
 
+    session_ids = list({r.session_id for r in records if r.session_id})
+    roll_nos = list({r.roll_no for r in records if r.roll_no})
+
+    sessions = db.query(LectureSession).filter(
+        (LectureSession.session_id.in_(session_ids)) | (LectureSession.session_code.in_(session_ids))
+    ).all() if session_ids else []
+    session_map = {}
+    for s in sessions:
+        if s.session_id:
+            session_map[s.session_id] = s
+        if s.session_code:
+            session_map[s.session_code] = s
+
+    students = db.query(User).filter(User.roll_no.in_(roll_nos)).all() if roll_nos else []
+    student_map = {u.roll_no: u for u in students}
+
     reviews = []
     for r in records:
-        session = db.query(LectureSession).filter(
-            (LectureSession.session_id == r.session_id) | (LectureSession.session_code == r.session_id)
-        ).first()
-        student = db.query(User).filter(User.roll_no == r.roll_no).first()
+        session = session_map.get(r.session_id)
+        student = student_map.get(r.roll_no)
         reviews.append({
             "id": str(r.id),
             "session_id": r.session_id,
@@ -3839,10 +3910,23 @@ def get_admin_users(
         query = query.filter(User.semester == semester)
 
     users = query.order_by(User.created_at.desc()).all()
+    user_ids = [u.id for u in users]
+
+    face_enrolled_set = set()
+    stats_by_user = {}
+    if user_ids:
+        enrolled_records = db.query(FaceEnrollment.user_id).filter(FaceEnrollment.user_id.in_(user_ids)).all()
+        face_enrolled_set = {r[0] for r in enrolled_records}
+
+        student_user_ids = [u.id for u in users if u.role == "student"]
+        if student_user_ids:
+            all_stats = db.query(StudentStats).filter(StudentStats.user_id.in_(student_user_ids)).all()
+            stats_by_user = {s.user_id: s for s in all_stats}
+
     user_list = []
     for u in users:
-        face_enrolled = db.query(FaceEnrollment).filter(FaceEnrollment.user_id == u.id).first() is not None
-        stats_obj = db.query(StudentStats).filter(StudentStats.user_id == u.id).first() if u.role == "student" else None
+        face_enrolled = u.id in face_enrolled_set
+        stats_obj = stats_by_user.get(u.id) if u.role == "student" else None
         user_list.append({
             "id": str(u.id),
             "roll_no": u.roll_no,

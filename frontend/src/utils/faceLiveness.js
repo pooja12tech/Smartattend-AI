@@ -1,4 +1,10 @@
-import { FilesetResolver, FaceLandmarker } from '@mediapipe/tasks-vision';
+let visionTasksModule = null;
+async function getVisionTasks() {
+  if (!visionTasksModule) {
+    visionTasksModule = await import('@mediapipe/tasks-vision');
+  }
+  return visionTasksModule;
+}
 
 let landmarkerInstance = null;
 let landmarkerLoadingPromise = null;

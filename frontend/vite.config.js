@@ -59,11 +59,11 @@ export default defineConfig({
       output: {
         manualChunks: (id) => {
           if (id.includes('node_modules')) {
-            if (id.includes('@mediapipe') || id.includes('tasks-vision')) {
-              return 'vendor-mediapipe';
+            if (id.includes('html5-qrcode')) {
+              return 'vendor-html5-qrcode';
             }
-            if (id.includes('html5-qrcode') || id.includes('qrcode.react')) {
-              return 'vendor-qrcode';
+            if (id.includes('qrcode.react')) {
+              return 'vendor-qrcode-react';
             }
             if (id.includes('lucide-react')) {
               return 'vendor-lucide';

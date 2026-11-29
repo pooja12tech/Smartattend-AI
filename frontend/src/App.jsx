@@ -1,5 +1,4 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
-import LoginView from './components/LoginView';
 import OfflineBanner from './components/OfflineBanner';
 import PwaUpdateToast from './components/PwaUpdateToast';
 import IosInstallBanner from './components/IosInstallBanner';
@@ -7,12 +6,14 @@ import { ToastContainer, toast } from './components/ui/Toast';
 import SmartAttendLoader from './components/ui/SmartAttendLoader';
 import { api, getDeviceId } from './api';
 
+const LoginView = lazy(() => import('./components/LoginView'));
 const StudentPortal = lazy(() => import('./components/StudentPortal'));
 const FacultyPortal = lazy(() => import('./components/FacultyPortal'));
 const AdminPortal = lazy(() => import('./components/AdminPortal'));
 
 import { getCleanPath, replacePath, parsePath } from './router';
 import { useMediaQuery } from './hooks/useMediaQuery';
+import { clearPwaUserData } from './pwa/pwaManager';
 
 export default function App() {
   const isDesktop = useMediaQuery('(min-width: 1024px)');
@@ -23,9 +24,11 @@ export default function App() {
 
   const [backendOnline, setBackendOnline] = useState(false);
 
-  // Poll backend health status
+  // Poll backend health status with visibility awareness to preserve mobile battery & network
   useEffect(() => {
+    let interval = null;
     const checkHealth = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
         const res = await api.getHealth();
         if (res.status === 'ONLINE') {
@@ -37,8 +40,15 @@ export default function App() {
     };
 
     checkHealth();
-    const interval = setInterval(checkHealth, 5000);
-    return () => clearInterval(interval);
+    interval = setInterval(checkHealth, 15000);
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) checkHealth();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      if (interval) clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, []);
 
   const handleLoginSuccess = (user, bindingStatus) => {
@@ -68,6 +78,7 @@ export default function App() {
 
   const handleLogout = () => {
     api.logout();
+    clearPwaUserData();
     setCurrentUser(null);
     localStorage.removeItem('smartattend_current_user');
     replacePath('/login');

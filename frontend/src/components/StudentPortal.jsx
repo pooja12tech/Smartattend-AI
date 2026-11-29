@@ -1,40 +1,49 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, Suspense, lazy } from 'react';
 import {
   Fingerprint, Calendar, Smartphone, QrCode, Camera, CheckCircle2, XCircle, AlertTriangle,
   TrendingUp, Award, Flame, BookOpen, Clock, ChevronDown, ChevronUp, RefreshCw,
   MapPin, ShieldAlert, Sparkles, Check, ArrowRight, RotateCcw, ShieldCheck, CheckSquare,
   HelpCircle, History, Eye, User, Radio, LogOut
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
-import { Html5Qrcode } from 'html5-qrcode';
 import { api, getDeviceId } from '../api';
 import { getFaceLandmarker, analyzeFaceFrame, createBlinkStateMachine, DEFAULT_LIVENESS_CONFIG, prewarmFaceLandmarker } from '../utils/faceLiveness';
 import { setInAttendanceFlow } from '../pwa/pwaManager';
+import { toast } from './ui/Toast';
 
-// Redesigned Student Mobile UI Components
+// Dynamic helper for celebration effects (Zero bundle overhead on initial load)
+const fireConfetti = async (options) => {
+  try {
+    const { default: confetti } = await import('canvas-confetti');
+    confetti(options);
+  } catch (e) {}
+};
+
+// Essential Immediate Mobile Landing Components
 import StudentBottomNav from './student/StudentBottomNav';
 import StudentHomeView from './student/StudentHomeView';
-import StudentActiveSessionView from './student/StudentActiveSessionView';
-import StudentAttendanceFlow from './student/StudentAttendanceFlow';
-import StudentClassesView from './student/StudentClassesView';
-import StudentAttendanceHistoryView from './student/StudentAttendanceHistoryView';
-import StudentSubjectAttendanceView from './student/StudentSubjectAttendanceView';
-import StudentProfileView from './student/StudentProfileView';
-import StudentPersonalInfoView from './student/StudentPersonalInfoView';
-import StudentAcademicDetailsView from './student/StudentAcademicDetailsView';
-import StudentSettingsView from './student/StudentSettingsView';
-import StudentNotificationsView from './student/StudentNotificationsView';
-import GamificationHubView from './student/GamificationHubView';
 
-// Redesigned Desktop Student UI Components
-import DesktopStudentSidebar from '../desktop/student/DesktopStudentSidebar';
-import DesktopStudentTopBar from '../desktop/student/DesktopStudentTopBar';
-import DesktopMobileOnlyModal from '../desktop/student/DesktopMobileOnlyModal';
-import DesktopStudentHome from '../desktop/student/DesktopStudentHome';
-import DesktopStudentClasses from '../desktop/student/DesktopStudentClasses';
-import DesktopStudentAttendance from '../desktop/student/DesktopStudentAttendance';
-import DesktopStudentHistory from '../desktop/student/DesktopStudentHistory';
-import DesktopStudentProfile from '../desktop/student/DesktopStudentProfile';
+// Lazy-Loaded Mobile Secondary Views (Code-Split on Demand)
+const StudentActiveSessionView = lazy(() => import('./student/StudentActiveSessionView'));
+const StudentAttendanceFlow = lazy(() => import('./student/StudentAttendanceFlow'));
+const StudentClassesView = lazy(() => import('./student/StudentClassesView'));
+const StudentAttendanceHistoryView = lazy(() => import('./student/StudentAttendanceHistoryView'));
+const StudentSubjectAttendanceView = lazy(() => import('./student/StudentSubjectAttendanceView'));
+const StudentProfileView = lazy(() => import('./student/StudentProfileView'));
+const StudentPersonalInfoView = lazy(() => import('./student/StudentPersonalInfoView'));
+const StudentAcademicDetailsView = lazy(() => import('./student/StudentAcademicDetailsView'));
+const StudentSettingsView = lazy(() => import('./student/StudentSettingsView'));
+const StudentNotificationsView = lazy(() => import('./student/StudentNotificationsView'));
+const GamificationHubView = lazy(() => import('./student/GamificationHubView'));
+
+// Redesigned Desktop Student UI Components (Code-Split for Mobile)
+const DesktopStudentSidebar = lazy(() => import('../desktop/student/DesktopStudentSidebar'));
+const DesktopStudentTopBar = lazy(() => import('../desktop/student/DesktopStudentTopBar'));
+const DesktopMobileOnlyModal = lazy(() => import('../desktop/student/DesktopMobileOnlyModal'));
+const DesktopStudentHome = lazy(() => import('../desktop/student/DesktopStudentHome'));
+const DesktopStudentClasses = lazy(() => import('../desktop/student/DesktopStudentClasses'));
+const DesktopStudentAttendance = lazy(() => import('../desktop/student/DesktopStudentAttendance'));
+const DesktopStudentHistory = lazy(() => import('../desktop/student/DesktopStudentHistory'));
+const DesktopStudentProfile = lazy(() => import('../desktop/student/DesktopStudentProfile'));
 import SmartAttendLoader from './ui/SmartAttendLoader';
 import { navigateToPath, replacePath, parsePath } from '../router';
 import { useMediaQuery } from '../hooks/useMediaQuery';
@@ -405,7 +414,7 @@ export default function StudentPortal({ user, onLogout }) {
     fetchDashboardData();
     fetchTimetables();
     fetchActiveSession();
-    prewarmFaceLandmarker();
+    // FaceLandmarker prewarming is deferred to handleStartAttendanceFlow to maximize initial mobile boot speed
 
     const interval = setInterval(fetchActiveSession, 15000);
     return () => clearInterval(interval);
@@ -528,6 +537,10 @@ export default function StudentPortal({ user, onLogout }) {
 
   // Open Attendance Flow (Step 1: Scan QR)
   const handleStartAttendanceFlow = () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      toast.error('You are currently offline. An active internet connection is required to scan QR and mark attendance.');
+      return;
+    }
     prewarmFaceLandmarker();
     if (!biometricUnlocked) handleBiometricUnlock();
     qrProcessingRef.current = false;
@@ -616,6 +629,7 @@ export default function StudentPortal({ user, onLogout }) {
       try {
         await stopQRScanner();
 
+        const { Html5Qrcode } = await import('html5-qrcode');
         const scanner = new Html5Qrcode('smartattend-qr-reader');
         qrScannerRef.current = scanner;
 
@@ -1164,7 +1178,7 @@ export default function StudentPortal({ user, onLogout }) {
 
       const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (!prefersReducedMotion) {
-        confetti({
+        fireConfetti({
           particleCount: 80,
           spread: 65,
           origin: { y: 0.6 }
@@ -1254,6 +1268,10 @@ export default function StudentPortal({ user, onLogout }) {
 
   const handleEnrollFace = async () => {
     if (!enrollSelfie || !enrollConsent) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setFaceEnrollError('You are currently offline. Biometric registration requires an active internet connection to securely register your template.');
+      return;
+    }
     setEnrollingFace(true);
     setFaceEnrollError(null);
     setFaceEnrollSuccess(null);
@@ -1295,6 +1313,7 @@ export default function StudentPortal({ user, onLogout }) {
         /* ======================================================== */
         <div className="student-mobile-app min-h-dvh pb-bottom-nav">
           {/* Mobile Screen Container with smooth native view transition */}
+          <Suspense fallback={<SmartAttendLoader message="Loading view..." />}>
           <div key={currentView} className="max-w-md mx-auto px-4 py-4 sm:py-6 animate-in fade-in slide-in-from-bottom-2 duration-200">
 
             {/* GAMIFICATION HUB (MOBILE) */}
@@ -1425,6 +1444,7 @@ export default function StudentPortal({ user, onLogout }) {
             )}
 
           </div>
+          </Suspense>
 
           {/* Android Exit Confirmation Toast */}
           {exitToast && (
@@ -1461,7 +1481,8 @@ export default function StudentPortal({ user, onLogout }) {
         /* ======================================================== */
         /* 2. DESKTOP LAPTOP VIEW (>= 1024px): FULL-SCREEN SIDEBAR UI */
         /* ======================================================== */
-        <div className="flex min-h-dvh bg-[#F8FAF9] w-full">
+        <Suspense fallback={<SmartAttendLoader message="Loading desktop portal..." />}>
+          <div className="flex min-h-dvh bg-[#F8FAF9] w-full">
           <DesktopStudentSidebar
             user={user}
             currentView={currentView}
@@ -1554,43 +1575,46 @@ export default function StudentPortal({ user, onLogout }) {
             </main>
           </div>
         </div>
-      )}
 
-      {/* Desktop Mobile Only Attendance Notice Modal */}
-      <DesktopMobileOnlyModal
-        isOpen={showMobileScanNotice}
-        onClose={() => setShowMobileScanNotice(false)}
-      />
+        {/* Desktop Mobile Only Attendance Notice Modal */}
+        <DesktopMobileOnlyModal
+          isOpen={showMobileScanNotice}
+          onClose={() => setShowMobileScanNotice(false)}
+        />
+        </Suspense>
+      )}
 
       {/* SCREEN 5 - 12: ATTENDANCE FULLSCREEN MODAL FLOW */}
       {isScannerOpen && (
-        <StudentAttendanceFlow
-          step={attendanceStep}
-          scannerStage={scannerStage}
-          blinkStatus={blinkStatus}
-          facePromptMessage={facePromptMessage}
-          blinkFlash={blinkFlash}
-          videoRef={videoRef}
-          qrScanError={qrScanError}
-          cameraError={cameraError}
-          gateProgress={gateProgress}
-          submissionResult={submissionResult}
-          sessionId={sessionId}
-          capturedLocation={capturedLocation}
-          ultrasonicVerified={ultrasonicVerified}
-          isTorchOn={isTorchOn}
-          onToggleTorch={handleToggleTorch}
-          onCancel={handleInAppBack}
-          onRetryQR={handleRetryAttendance}
-          onRetryCamera={() => startFrontCameraWithBlinkDetection(scannedToken, sessionId)}
-          onManualCapture={() => captureSelfieAndProceed(scannedToken, sessionId)}
-          onBackToHome={handleCloseScannerModal}
-          onOpenFaceEnroll={() => {
-            handleCloseScannerModal();
-            setShowFaceEnrollModal(true);
-          }}
-          onRequestException={handleRequestException}
-        />
+        <Suspense fallback={<SmartAttendLoader message="Opening attendance camera..." />}>
+          <StudentAttendanceFlow
+            step={attendanceStep}
+            scannerStage={scannerStage}
+            blinkStatus={blinkStatus}
+            facePromptMessage={facePromptMessage}
+            blinkFlash={blinkFlash}
+            videoRef={videoRef}
+            qrScanError={qrScanError}
+            cameraError={cameraError}
+            gateProgress={gateProgress}
+            submissionResult={submissionResult}
+            sessionId={sessionId}
+            capturedLocation={capturedLocation}
+            ultrasonicVerified={ultrasonicVerified}
+            isTorchOn={isTorchOn}
+            onToggleTorch={handleToggleTorch}
+            onCancel={handleInAppBack}
+            onRetryQR={handleRetryAttendance}
+            onRetryCamera={() => startFrontCameraWithBlinkDetection(scannedToken, sessionId)}
+            onManualCapture={() => captureSelfieAndProceed(scannedToken, sessionId)}
+            onBackToHome={handleCloseScannerModal}
+            onOpenFaceEnroll={() => {
+              handleCloseScannerModal();
+              setShowFaceEnrollModal(true);
+            }}
+            onRequestException={handleRequestException}
+          />
+        </Suspense>
       )}
 
       {/* Biometric Face Reference Enrollment Modal */}

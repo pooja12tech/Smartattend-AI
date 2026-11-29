@@ -1,12 +1,13 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import {
   GraduationCap, Lock, User, Eye, EyeOff, ArrowRight,
   AlertTriangle, RefreshCw, Smartphone, Sparkles, Fingerprint
 } from 'lucide-react';
 import { api, getDeviceId, setCustomDeviceId } from '../api';
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import LoginDesktop from './login/LoginDesktop';
 import SmartAttendLoader from './ui/SmartAttendLoader';
+
+const LoginDesktop = lazy(() => import('./login/LoginDesktop'));
 
 export default function LoginView({ onLoginSuccess }) {
   const isDesktop = useMediaQuery('(min-width: 1024px)');
@@ -65,12 +66,12 @@ export default function LoginView({ onLoginSuccess }) {
     };
   }, []);
 
-  // Splash auto-dismiss timer (tuned so it stays comfortably without flashing away too fast)
+  // Splash auto-dismiss: Instant transition (< 200ms) to ensure lightning-fast mobile launch
   useEffect(() => {
     if (showSplash) {
       const timer = setTimeout(() => {
         handleDismissSplash();
-      }, 2400);
+      }, 200);
       return () => clearTimeout(timer);
     }
   }, [showSplash]);
@@ -158,31 +159,33 @@ export default function LoginView({ onLoginSuccess }) {
     setDeviceIdState(newId);
   };
 
-  // DESKTOP LAYOUT (>= 1024px Viewport)
+  // DESKTOP LAYOUT (>= 1024px Viewport - Code-Split)
   if (isDesktop) {
     return (
-      <LoginDesktop
-        roleTab={roleTab}
-        onRoleTabChange={handleRoleTabChange}
-        identifier={identifier}
-        onIdentifierChange={setIdentifier}
-        password={password}
-        onPasswordChange={setPassword}
-        showPassword={showPassword}
-        onToggleShowPassword={() => setShowPassword(!showPassword)}
-        rememberMe={rememberMe}
-        onRememberMeChange={setRememberMe}
-        onSubmit={handleSubmit}
-        loading={loading}
-        error={error}
-        infoMessage={infoMessage}
-        onForgotPassword={() => setInfoMessage('For password assistance, please contact the campus administrator or registrar desk.')}
-        onBiometricLogin={handleBiometricLoginSimulation}
-        deviceId={deviceId}
-        onRegenerateDeviceId={regenerateDeviceId}
-        demoAccounts={demoAccounts}
-        onQuickFill={handleQuickFill}
-      />
+      <Suspense fallback={<SmartAttendLoader message="Loading desktop portal..." />}>
+        <LoginDesktop
+          roleTab={roleTab}
+          onRoleTabChange={handleRoleTabChange}
+          identifier={identifier}
+          onIdentifierChange={setIdentifier}
+          password={password}
+          onPasswordChange={setPassword}
+          showPassword={showPassword}
+          onToggleShowPassword={() => setShowPassword(!showPassword)}
+          rememberMe={rememberMe}
+          onRememberMeChange={setRememberMe}
+          onSubmit={handleSubmit}
+          loading={loading}
+          error={error}
+          infoMessage={infoMessage}
+          onForgotPassword={() => setInfoMessage('For password assistance, please contact the campus administrator or registrar desk.')}
+          onBiometricLogin={handleBiometricLoginSimulation}
+          deviceId={deviceId}
+          onRegenerateDeviceId={regenerateDeviceId}
+          demoAccounts={demoAccounts}
+          onQuickFill={handleQuickFill}
+        />
+      </Suspense>
     );
   }
 
@@ -205,11 +208,18 @@ export default function LoginView({ onLoginSuccess }) {
         
         {/* Header (Screen 2 Reference) */}
         <div className="text-left space-y-2">
-          <img
-            src="/smartattend_logo.png"
-            alt="SmartAttend Logo"
-            className="w-14 h-14 object-contain mb-1 hover:scale-105 transition-transform"
-          />
+          <picture>
+            <source srcSet="/smartattend_logo_128.webp" type="image/webp" />
+            <img
+              src="/smartattend_logo_128.png"
+              alt="SmartAttend Logo"
+              width="56"
+              height="56"
+              loading="eager"
+              fetchpriority="high"
+              className="w-14 h-14 object-contain mb-1 hover:scale-105 transition-transform"
+            />
+          </picture>
           <div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111827] tracking-tight">
               Welcome Back

@@ -50,11 +50,17 @@ export default function DesktopStudentSidebar({
       <div className="p-5 space-y-6">
         {/* Brand Header */}
         <div className="flex items-center gap-3">
-          <img
-            src="/smartattend_logo.png"
-            alt="SmartAttend Logo"
-            className="w-11 h-11 object-contain shrink-0"
-          />
+          <picture>
+            <source srcSet="/smartattend_logo_128.webp" type="image/webp" />
+            <img
+              src="/smartattend_logo_128.png"
+              alt="SmartAttend Logo"
+              width="44"
+              height="44"
+              loading="eager"
+              className="w-11 h-11 object-contain shrink-0"
+            />
+          </picture>
           <div>
             <span className="text-base font-extrabold text-[#111827] tracking-tight block leading-tight">
               SmartAttend

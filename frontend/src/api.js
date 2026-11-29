@@ -73,8 +73,8 @@ const safeParse = async (res, fallbackMsg = 'Request failed') => {
   }
   if (!res.ok) {
     const msg = typeof data.detail === 'object'
-      ? (data.detail.message || data.detail.reason || fallbackMsg)
-      : (data.detail || fallbackMsg);
+      ? (data.detail.message || data.detail.reason || data.error || fallbackMsg)
+      : (data.detail || data.error || fallbackMsg);
     const err = new Error(msg);
     err.status = res.status;
     err.detail = data.detail;
