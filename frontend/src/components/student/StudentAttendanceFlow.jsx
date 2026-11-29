@@ -627,6 +627,22 @@ export default function StudentAttendanceFlow({
                 </div>
               )}
 
+              {/* GPS / Location Permission Guidance Alert */}
+              {(submissionResult?.failed_gate === 'GATE_3_GPS_GEOFENCE' || submissionResult?.reason?.includes('GPS') || submissionResult?.reason?.includes('location')) && (
+                <div className="p-3.5 rounded-2xl bg-blue-50 border border-blue-200 text-left space-y-2 text-xs">
+                  <div className="flex items-center gap-1.5 font-bold text-blue-900">
+                    <MapPin className="w-4 h-4 text-blue-600 shrink-0" />
+                    How to Enable Location in Mobile Browser
+                  </div>
+                  <ul className="text-blue-950/80 text-[11px] leading-relaxed list-disc list-inside space-y-1">
+                    <li>Ensure phone <strong>Location</strong> is ON in your Android status bar.</li>
+                    <li>In Chrome, tap the <strong>tune/lock icon</strong> next to the web URL address bar.</li>
+                    <li>Select <strong>Permissions</strong> &rarr; <strong>Location</strong> &rarr; <strong>Allow</strong>.</li>
+                    <li>If indoors, connecting to campus Wi-Fi gives an instant network location fix.</li>
+                  </ul>
+                </div>
+              )}
+
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
