@@ -6,7 +6,7 @@ const VERSION = (typeof BUILD_ID === 'string' && !BUILD_ID.startsWith('__')) ? B
 
 const CACHE_APP = `smartattend-app-${VERSION}`;
 const CACHE_ASSETS = `smartattend-assets-${VERSION}`;
-const CACHE_MODELS = 'smartattend-mediapipe-v1'; // Shared across minor builds to avoid re-downloading 17MB on UI updates
+const CACHE_MODELS = 'smartattend-mediapipe-v2'; // Shared across minor builds to avoid re-downloading 17MB on UI updates
 const CACHE_FONTS = 'smartattend-fonts-v1';
 
 const CORE_SHELL_URLS = [

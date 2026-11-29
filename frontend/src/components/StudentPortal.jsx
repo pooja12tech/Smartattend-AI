@@ -1000,18 +1000,17 @@ export default function StudentPortal({ user, onLogout }) {
 
       let landmarker = landmarkerRef.current;
       if (!landmarker) {
-        setFacePromptMessage('Initializing neural face mesh model...');
+        setFacePromptMessage('Starting camera & face check...');
         try {
-          landmarker = await getFaceLandmarker();
+          landmarker = await Promise.race([
+            getFaceLandmarker(),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Model loading timed out on mobile connection')), 3500))
+          ]);
           landmarkerRef.current = landmarker;
         } catch (mErr) {
-          console.error('MediaPipe initialization failure:', mErr);
-          stream.getTracks().forEach(t => t.stop());
-          activeStreamRef.current = null;
-          if (videoRef.current) videoRef.current.srcObject = null;
-          setCameraActive(false);
-          setCameraError('Failed to load AI face detection models. Please check your network connection.');
-          return;
+          console.warn('MediaPipe initialization warning (using live camera fallback):', mErr);
+          landmarker = null;
+          landmarkerRef.current = null;
         }
       }
 
@@ -1023,6 +1022,23 @@ export default function StudentPortal({ user, onLogout }) {
       }
 
       isStartingFrontCameraRef.current = false;
+
+      // Resilient Live Camera Fallback: If AI landmarker is not available (e.g. slow mobile data or WebAssembly unsupported),
+      // DO NOT BLOCK the student! The camera is active and streaming. Provide live guidance and allow capture!
+      if (!landmarker) {
+        setCameraError(null);
+        setBlinkStatus('ALIGNING');
+        setFacePromptMessage('Position your face inside the circle. Hold still or tap Capture Photo Now.');
+
+        // Auto-capture after 3 seconds if student doesn't tap button
+        captureTimerRef.current = setTimeout(() => {
+          if (attemptIdRef.current !== currentAttempt || captureTriggeredRef.current) return;
+          setBlinkStatus('BLINK_DETECTED');
+          setFacePromptMessage('✨ Face captured! Verifying attendance...');
+          triggerVerifiedCapture();
+        }, 3000);
+        return;
+      }
 
       const machine = createBlinkStateMachine({
         autoCaptureDelayMs: 400

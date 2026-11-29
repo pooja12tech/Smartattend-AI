@@ -161,11 +161,19 @@ export async function getFaceLandmarker(onProgress) {
       const { FilesetResolver, FaceLandmarker } = await getVisionTasks();
       let filesetResolver;
       try {
-        filesetResolver = await FilesetResolver.forVisionTasks('/wasm');
+        filesetResolver = await withTimeout(
+          FilesetResolver.forVisionTasks('/wasm'),
+          4000,
+          'Local WASM load timeout'
+        );
       } catch (localWasmErr) {
         console.warn('Local WASM load failed, trying pinned CDN fallback:', localWasmErr);
-        filesetResolver = await FilesetResolver.forVisionTasks(
-          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        filesetResolver = await withTimeout(
+          FilesetResolver.forVisionTasks(
+            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.1.1/wasm'
+          ),
+          5000,
+          'CDN WASM load timeout'
         );
       }
 
@@ -174,27 +182,35 @@ export async function getFaceLandmarker(onProgress) {
 
       // Fast, reliable WebAssembly SIMD CPU delegate (initializes in <200ms without GPU stalls)
       try {
-        landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
-          baseOptions: {
-            modelAssetPath: '/models/face_landmarker.task',
-            delegate: 'CPU'
-          },
-          outputFaceBlendshapes: true,
-          runningMode: 'VIDEO',
-          numFaces: 2
-        });
+        landmarker = await withTimeout(
+          FaceLandmarker.createFromOptions(filesetResolver, {
+            baseOptions: {
+              modelAssetPath: '/models/face_landmarker.task',
+              delegate: 'CPU'
+            },
+            outputFaceBlendshapes: true,
+            runningMode: 'VIDEO',
+            numFaces: 2
+          }),
+          4000,
+          'Local model load timeout'
+        );
       } catch (localCpuErr) {
         console.warn('Local CPU landmarker init failed, trying Google CDN model fallback:', localCpuErr);
         if (typeof onProgress === 'function') onProgress('FALLBACK_CPU');
-        landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
-          baseOptions: {
-            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-            delegate: 'CPU'
-          },
-          outputFaceBlendshapes: true,
-          runningMode: 'VIDEO',
-          numFaces: 2
-        });
+        landmarker = await withTimeout(
+          FaceLandmarker.createFromOptions(filesetResolver, {
+            baseOptions: {
+              modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+              delegate: 'CPU'
+            },
+            outputFaceBlendshapes: true,
+            runningMode: 'VIDEO',
+            numFaces: 2
+          }),
+          5000,
+          'CDN model load timeout'
+        );
       }
 
       landmarkerInstance = landmarker;
