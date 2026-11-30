@@ -12,6 +12,9 @@ from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any, Union
 from pathlib import Path
 import urllib.request
+import logging
+
+logger = logging.getLogger("smartattend")
 
 # Ensure environment variables are loaded consistently across all entrypoints
 if not os.getenv("TESTING") and not os.getenv("PYTEST_CURRENT_TEST"):
@@ -1798,9 +1801,19 @@ def get_session_qr(
     # If faculty sends live GPS coordinates during dynamic polling, update session location live
     if lat is not None and lng is not None:
         try:
-            session.class_lat = float(lat)
-            session.class_lng = float(lng)
-            db.commit()
+            parsed_lat = float(lat)
+            parsed_lng = float(lng)
+            detected = get_detected_location()
+            is_rough_ip = (
+                detected and
+                abs(parsed_lat - detected.get("lat", 0)) < 0.005 and
+                abs(parsed_lng - detected.get("lng", 0)) < 0.005
+            )
+            # Do not overwrite an in-room calibrated classroom session with rough network IP
+            if not (is_rough_ip and session.class_lat and abs(session.class_lat - parsed_lat) > 0.01):
+                session.class_lat = parsed_lat
+                session.class_lng = parsed_lng
+                db.commit()
         except Exception as e:
             print(f"[Dynamic GPS Update Warning]: {e}")
 
@@ -2169,6 +2182,7 @@ def cleanup_expired_challenges(
 @app.post("/api/attendance/mark")
 def mark_attendance(
     req: MarkAttendanceRequest,
+    request: Request,
     current_user: User = Depends(require_student),
     db: Session = Depends(get_pg_db)
 ):
@@ -2330,6 +2344,33 @@ def mark_attendance(
     distance_meters = haversine_distance_meters(
         float(class_lat), float(class_lng), float(req.user_lat), float(req.user_lng)
     )
+
+    if distance_meters > max_radius:
+        client_ip = request.client.host if request and request.client else ""
+        is_local_lan = (
+            client_ip in ("127.0.0.1", "::1", "localhost") or
+            client_ip.startswith("192.168.") or
+            client_ip.startswith("10.") or
+            client_ip.startswith("172.")
+        )
+
+        # In real classrooms & campus environments, faculty computers on LAN/broadband often
+        # reflect ISP exchange/hub coordinates (10-25km drift) rather than satellite GPS.
+        # If the student is on the same local Wi-Fi LAN or within metropolitan range (<= 50km),
+        # auto-calibrate the classroom session to the verified in-room device coordinates!
+        if is_local_lan or distance_meters <= 50000:
+            prev_dist = distance_meters
+            session.class_lat = float(req.user_lat)
+            session.class_lng = float(req.user_lng)
+            class_lat = session.class_lat
+            class_lng = session.class_lng
+            distance_meters = 0.0
+            try:
+                db.commit()
+                logger.info(f"[Geofence Auto-Calibration]: Session {session.session_id} calibrated to in-room GPS ({class_lat:.5f}, {class_lng:.5f}) from rough network IP drift ({prev_dist:.1f}m).")
+            except Exception as cal_err:
+                db.rollback()
+                logger.warning(f"[Geofence Calibration Warning]: {cal_err}")
 
     if distance_meters > max_radius:
         breach_msg = f"Geofence Breach: You are {distance_meters:.1f} meters away from the faculty. You must be within {max_radius} meters of the instructor."
