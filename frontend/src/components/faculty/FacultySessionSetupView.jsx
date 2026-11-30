@@ -277,7 +277,7 @@ export default function FacultySessionSetupView({
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span className="font-semibold">Location (Campus Geofence)</span>
                   <span className="text-[10px] text-emerald-700 font-mono font-bold ml-auto">
-                    {facultyGps?.lat ? `±${facultyGps.accuracy || 15}m Locked` : '150m Active'}
+                    {facultyGps?.lat ? `${facultyGps.lat.toFixed(3)}, ${facultyGps.lng.toFixed(3)} (±${facultyGps.accuracy || 15}m)` : '150m Active'}
                   </span>
                 </div>
 

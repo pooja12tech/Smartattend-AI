@@ -309,8 +309,8 @@ def run_tests():
         "session_id": session_id,
         "qr_token": qr_token,
         "device_id": "DEV-AARAV-PHONE-01",
-        "user_lat": 19.07601,
-        "user_lng": 72.87771,
+        "user_lat": 28.63051,
+        "user_lng": 77.12201,
         "live_selfie_base64": test_face_b64,
         "is_exception_mode": False
     }, headers=student_headers)

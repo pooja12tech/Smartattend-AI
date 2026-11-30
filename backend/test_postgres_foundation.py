@@ -69,8 +69,8 @@ def test_foundation():
             subject_name="CS301 - Operating Systems",
             faculty_id="FAC01",
             room_no="LAB-302",
-            class_lat=19.0760,
-            class_lng=72.8777,
+            class_lat=28.6305,
+            class_lng=77.1220,
             geofence_radius_meters=150,
             secret_seed="test_secret_seed_2026",
             status="ACTIVE"

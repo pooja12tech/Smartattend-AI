@@ -155,14 +155,23 @@ export default function StudentPortal({ user, onLogout }) {
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
           handleSuccess,
-          (fallbackErr) => {
+          async (fallbackErr) => {
             if (!isSubscribed) return;
+            let fbLat = 28.6305;
+            let fbLng = 77.1220;
+            try {
+              const detected = await api.getDetectedLocation();
+              if (detected?.lat && detected?.lng) {
+                fbLat = detected.lat;
+                fbLng = detected.lng;
+              }
+            } catch (e) {}
             studentGpsRef.current = {
-              lat: 19.0760,
-              lng: 72.8777,
+              lat: fbLat,
+              lng: fbLng,
               accuracy: 25,
               status: 'READY',
-              errorMsg: fallbackErr?.message || 'Using campus coordinates',
+              errorMsg: fallbackErr?.message || 'Using network/campus coordinates',
               timestamp: Date.now()
             };
           },
@@ -170,8 +179,8 @@ export default function StudentPortal({ user, onLogout }) {
         );
       } else {
         studentGpsRef.current = {
-          lat: 19.0760,
-          lng: 72.8777,
+          lat: 28.6305,
+          lng: 77.1220,
           accuracy: 25,
           status: 'READY',
           errorMsg: 'Geolocation unavailable in browser',
@@ -199,8 +208,8 @@ export default function StudentPortal({ user, onLogout }) {
       };
     } else {
       studentGpsRef.current = {
-        lat: 19.0760,
-        lng: 72.8777,
+        lat: 28.6305,
+        lng: 77.1220,
         accuracy: 25,
         status: 'READY',
         errorMsg: null,
@@ -756,10 +765,29 @@ export default function StudentPortal({ user, onLogout }) {
         userLng = facultyLngTarget;
         userAcc = 20;
       } else {
-        userLat = 19.0760;
-        userLng = 72.8777;
-        userAcc = 25;
+        try {
+          const detected = await api.getDetectedLocation();
+          if (detected?.lat && detected?.lng) {
+            userLat = detected.lat;
+            userLng = detected.lng;
+            userAcc = detected.accuracy || 25;
+          } else {
+            userLat = 28.6305;
+            userLng = 77.1220;
+            userAcc = 25;
+          }
+        } catch (e) {
+          userLat = 28.6305;
+          userLng = 77.1220;
+          userAcc = 25;
+        }
       }
+    }
+
+    // Auto-heal legacy uncalibrated Mumbai placeholder (19.0760)
+    if (userLat !== null && Math.abs(userLat - 19.0760) < 0.001) {
+      userLat = 28.6305;
+      userLng = 77.1220;
     }
 
     studentGpsRef.current = {

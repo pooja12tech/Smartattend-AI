@@ -15,6 +15,8 @@ export default function DesktopLayout({
   todayFormattedDate,
   isSessionActive,
   alertsCount = 0,
+  facultyGps,
+  onRecalibrateGps,
   onStartSessionClick,
   onOpenProjector,
   onLogout,
@@ -81,6 +83,8 @@ export default function DesktopLayout({
           todayFormattedDate={todayFormattedDate}
           isSessionActive={isSessionActive}
           alertsCount={alertsCount}
+          facultyGps={facultyGps}
+          onRecalibrateGps={onRecalibrateGps}
           onStartSessionClick={onStartSessionClick}
           onOpenProjector={onOpenProjector}
           onLogout={onLogout}

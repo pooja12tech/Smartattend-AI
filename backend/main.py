@@ -11,6 +11,7 @@ import asyncio
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any, Union
 from pathlib import Path
+import urllib.request
 
 # Ensure environment variables are loaded consistently across all entrypoints
 if not os.getenv("TESTING") and not os.getenv("PYTEST_CURRENT_TEST"):
@@ -900,14 +901,14 @@ class LoginRequest(BaseModel):
 
 class SessionStartRequest(BaseModel):
     subject_name: str = Field(..., example="CS301 - Operating Systems")
-    class_lat: Optional[float] = Field(None, example=19.0760)
-    class_lng: Optional[float] = Field(None, example=72.8777)
+    class_lat: Optional[float] = Field(None, example=28.6305)
+    class_lng: Optional[float] = Field(None, example=77.1220)
     subject_id: Optional[str] = None
     geofence_radius_meters: Optional[int] = 150
 
 class SessionLocationUpdateRequest(BaseModel):
-    class_lat: float = Field(..., example=19.0760, description="Faculty live latitude")
-    class_lng: float = Field(..., example=72.8777, description="Faculty live longitude")
+    class_lat: float = Field(..., example=28.6305, description="Faculty live latitude")
+    class_lng: float = Field(..., example=77.1220, description="Faculty live longitude")
     geofence_radius_meters: Optional[int] = 150
 
 class LivenessChallengeRequest(BaseModel):
@@ -917,8 +918,8 @@ class MarkAttendanceRequest(BaseModel):
     session_id: str = Field(..., example="CS301-SEC-A")
     qr_token: str = Field(..., example="CS301-SEC-A.1713400000.a1b2c3d4e5f6")
     device_id: str = Field(..., example="DEV-AARAV-PHONE-01")
-    user_lat: Optional[float] = Field(None, example=19.07602)
-    user_lng: Optional[float] = Field(None, example=72.87768)
+    user_lat: Optional[float] = Field(None, example=28.63052)
+    user_lng: Optional[float] = Field(None, example=77.12198)
     live_selfie_base64: str = Field(..., description="Base64 encoded live camera capture")
     closed_eye_frame_base64: Optional[str] = Field(None, description="Base64 encoded intermediate closed-eye frame")
     challenge_id: Optional[str] = Field(None, description="Server-issued liveness challenge ID")
@@ -1461,6 +1462,63 @@ def root():
     return result
 
 # ------------------------------------------------------------------------------
+# 1-loc. GET /api/system/detected-location (Host Network Geolocation Lookup)
+# ------------------------------------------------------------------------------
+_location_cache = {"time": 0.0, "data": None}
+
+@app.get("/api/system/detected-location")
+def get_detected_location():
+    """
+    Detects the approximate geographic coordinates of the host server / local network
+    via fast IP geolocation, caching the result for 10 minutes.
+    Falls back gracefully to configured campus location (Delhi NCR 28.6305, 77.1220).
+    """
+    now = time.time()
+    if _location_cache["data"] and (now - _location_cache["time"]) < 600.0:
+        return _location_cache["data"]
+
+    default_lat = float(os.getenv("DEFAULT_CAMPUS_LAT", "28.6305"))
+    default_lng = float(os.getenv("DEFAULT_CAMPUS_LNG", "77.1220"))
+    default_city = os.getenv("DEFAULT_CAMPUS_CITY", "New Delhi")
+    default_region = os.getenv("DEFAULT_CAMPUS_REGION", "Delhi")
+
+    result = {
+        "success": True,
+        "lat": default_lat,
+        "lng": default_lng,
+        "city": default_city,
+        "region": default_region,
+        "country": "India",
+        "accuracy": 30,
+        "source": "CAMPUS_DEFAULT"
+    }
+
+    try:
+        req = urllib.request.Request(
+            "http://ip-api.com/json",
+            headers={"User-Agent": "SmartAttend-Server/1.0"}
+        )
+        with urllib.request.urlopen(req, timeout=2.0) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            if data.get("status") == "success" and data.get("lat") and data.get("lon"):
+                result = {
+                    "success": True,
+                    "lat": round(float(data["lat"]), 5),
+                    "lng": round(float(data["lon"]), 5),
+                    "city": data.get("city", default_city),
+                    "region": data.get("regionName", default_region),
+                    "country": data.get("country", "India"),
+                    "accuracy": 50,
+                    "source": "NETWORK_IP"
+                }
+    except Exception as e:
+        logger.warning(f"Detected location IP lookup skipped: {e}")
+
+    _location_cache["time"] = now
+    _location_cache["data"] = result
+    return result
+
+# ------------------------------------------------------------------------------
 # 1a. GET /api/demo-accounts (Public Endpoint for Demo Credentials)
 # ------------------------------------------------------------------------------
 @app.get("/api/demo-accounts")
@@ -1668,14 +1726,21 @@ def start_session(
 
     subject_id = subject.id if subject else None
 
+    session_lat = req.class_lat
+    session_lng = req.class_lng
+    if session_lat is None or session_lng is None:
+        detected = get_detected_location()
+        session_lat = detected.get("lat", 28.6305)
+        session_lng = detected.get("lng", 77.1220)
+
     session = LectureSession(
         session_id=session_id,
         session_code=session_code,
         subject_id=subject_id,
         subject_name=req.subject_name,
         faculty_id=faculty_id,
-        class_lat=req.class_lat,
-        class_lng=req.class_lng,
+        class_lat=session_lat,
+        class_lng=session_lng,
         secret_seed=secret_seed,
         geofence_radius_meters=req.geofence_radius_meters or 150,
         status="ACTIVE",
@@ -1695,8 +1760,8 @@ def start_session(
             "subject_id": str(subject_id) if subject_id else None,
             "subject_name": req.subject_name,
             "faculty_id": faculty_id,
-            "class_lat": req.class_lat,
-            "class_lng": req.class_lng,
+            "class_lat": session_lat,
+            "class_lng": session_lng,
             "status": "ACTIVE",
             "geofence_radius_meters": req.geofence_radius_meters or 150,
             "started_at": now.isoformat()
@@ -2237,11 +2302,23 @@ def mark_attendance(
     max_radius = session.geofence_radius_meters or 150
 
     if class_lat is None or class_lng is None:
-        log_fraud_and_fail(
-            gate="GATE_3_GPS_GEOFENCE",
-            reason="Faculty live location unavailable: The instructor's live classroom location has not been established yet. Please ask the instructor to enable location on their Faculty Console.",
-            extra_meta={"max_radius_meters": max_radius}
-        )
+        detected = get_detected_location()
+        if detected.get("lat") and detected.get("lng"):
+            class_lat = detected.get("lat")
+            class_lng = detected.get("lng")
+            session.class_lat = class_lat
+            session.class_lng = class_lng
+            try:
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning(f"Failed to auto-heal session location: {e}")
+        else:
+            log_fraud_and_fail(
+                gate="GATE_3_GPS_GEOFENCE",
+                reason="Faculty live location unavailable: The instructor's live classroom location has not been established yet. Please ask the instructor to enable location on their Faculty Console.",
+                extra_meta={"max_radius_meters": max_radius}
+            )
 
     if req.user_lat is None or req.user_lng is None:
         log_fraud_and_fail(
@@ -2255,9 +2332,12 @@ def mark_attendance(
     )
 
     if distance_meters > max_radius:
+        breach_msg = f"Geofence Breach: You are {distance_meters:.1f} meters away from the faculty. You must be within {max_radius} meters of the instructor."
+        if distance_meters > 5000:
+            breach_msg += " The instructor's classroom session location may be uncalibrated or set to default campus coordinates. Please ask the instructor to tap 'Sync GPS' or calibrate location on their Faculty Console."
         log_fraud_and_fail(
             gate="GATE_3_GPS_GEOFENCE",
-            reason=f"Geofence Breach: You are {distance_meters:.1f} meters away from the faculty. You must be within {max_radius} meters of the instructor.",
+            reason=breach_msg,
             extra_meta={
                 "distance_meters": round(distance_meters, 1),
                 "max_radius_meters": max_radius,

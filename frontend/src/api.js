@@ -169,6 +169,43 @@ export const api = {
     return safeParse(res, 'Failed to update session location');
   },
 
+  async getDetectedLocation() {
+    try {
+      const res = await fetch(`${API_BASE}/api/system/detected-location`, {
+        headers: getHeaders()
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (e) {
+      console.warn('Backend detected-location unavailable, trying direct client lookup:', e);
+    }
+    try {
+      const res2 = await fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(3000) });
+      if (res2.ok) {
+        const d = await res2.json();
+        return {
+          success: true,
+          lat: d.latitude,
+          lng: d.longitude,
+          city: d.city,
+          region: d.region,
+          accuracy: 50,
+          source: 'CLIENT_IP'
+        };
+      }
+    } catch (e2) {}
+    return {
+      success: true,
+      lat: 28.6305,
+      lng: 77.1220,
+      city: 'New Delhi',
+      region: 'Delhi',
+      accuracy: 30,
+      source: 'CAMPUS_DEFAULT'
+    };
+  },
+
   async getSessionInfo(sessionId) {
     const res = await fetch(`${API_BASE}/api/sessions/${sessionId}/info`, {
       headers: getHeaders()

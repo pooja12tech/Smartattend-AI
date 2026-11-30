@@ -475,15 +475,39 @@ export default function FacultyPortal({ user, onLogout }) {
     }
   };
 
-  // Live faculty GPS state
+  // Default campus reference coordinates (Delhi NCR campus)
+  const DEFAULT_CAMPUS = { lat: 28.6305, lng: 77.1220, label: 'Campus Anchor (Delhi NCR)' };
 
-  const [facultyGps, setFacultyGps] = useState({
-    lat: null,
-    lng: null,
-    accuracy: null,
-    status: 'INITIALIZING', // 'INITIALIZING' | 'READY' | 'DENIED' | 'UNAVAILABLE'
-    errorMsg: null,
-    lastUpdated: null
+  // Live faculty GPS state with multi-tier resolution and persistence
+  const [facultyGps, setFacultyGps] = useState(() => {
+    try {
+      const saved = localStorage.getItem('smartattend_classroom_coords');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.lat && parsed?.lng) {
+          return {
+            lat: Number(parsed.lat),
+            lng: Number(parsed.lng),
+            accuracy: parsed.accuracy || 15,
+            geofenceRadius: parsed.geofenceRadius || 150,
+            status: 'READY',
+            source: parsed.source || 'CLASSROOM_SAVED',
+            errorMsg: null,
+            lastUpdated: 'Saved Preset'
+          };
+        }
+      }
+    } catch (e) {}
+    return {
+      lat: null,
+      lng: null,
+      accuracy: null,
+      geofenceRadius: 150,
+      status: 'INITIALIZING', // 'INITIALIZING' | 'READY' | 'DENIED' | 'UNAVAILABLE'
+      source: null,
+      errorMsg: null,
+      lastUpdated: null
+    };
   });
   const facultyGpsRef = useRef(facultyGps);
   facultyGpsRef.current = facultyGps;
@@ -491,146 +515,210 @@ export default function FacultyPortal({ user, onLogout }) {
   // Live class roster loaded from GET /api/faculty/session/{id}/roster
   const [roster, setRoster] = useState([]);
 
-  // Continuous live GPS tracking for faculty with multi-tier fallback
+  // Multi-tier faculty location resolver:
+  // Tier 1: Hardware/Satellite GPS (enableHighAccuracy: true)
+  // Tier 2: Low-accuracy network Wi-Fi/cell geolocation (enableHighAccuracy: false)
+  // Tier 3: Network IP-based Geolocation via backend/public IP lookup
+  // Tier 4: Saved classroom preset or default campus anchor
+  const resolveFacultyLocation = async (opts = {}) => {
+    if (navigator.geolocation && opts.skipBrowser !== true) {
+      try {
+        const pos = await new Promise((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: true,
+            timeout: 4500,
+            maximumAge: 10000
+          });
+        });
+        if (pos?.coords) {
+          return {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            accuracy: Math.round(pos.coords.accuracy || 15),
+            source: 'SATELLITE_GPS',
+            status: 'READY',
+            errorMsg: null
+          };
+        }
+      } catch (err1) {
+        try {
+          const pos2 = await new Promise((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+              enableHighAccuracy: false,
+              timeout: 4000,
+              maximumAge: 60000
+            });
+          });
+          if (pos2?.coords) {
+            return {
+              lat: pos2.coords.latitude,
+              lng: pos2.coords.longitude,
+              accuracy: Math.round(pos2.coords.accuracy || 25),
+              source: 'NETWORK_WIFI',
+              status: 'READY',
+              errorMsg: null
+            };
+          }
+        } catch (err2) {}
+      }
+    }
+
+    try {
+      const detected = await api.getDetectedLocation();
+      if (detected && detected.lat && detected.lng) {
+        return {
+          lat: detected.lat,
+          lng: detected.lng,
+          accuracy: detected.accuracy || 35,
+          source: detected.source || 'NETWORK_IP',
+          status: 'READY',
+          city: detected.city,
+          region: detected.region,
+          errorMsg: null
+        };
+      }
+    } catch (e3) {}
+
+    try {
+      const saved = localStorage.getItem('smartattend_classroom_coords');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.lat && parsed?.lng) {
+          return {
+            lat: Number(parsed.lat),
+            lng: Number(parsed.lng),
+            accuracy: parsed.accuracy || 20,
+            source: 'CLASSROOM_ANCHOR',
+            status: 'READY',
+            errorMsg: null
+          };
+        }
+      }
+    } catch (e4) {}
+
+    return {
+      lat: DEFAULT_CAMPUS.lat,
+      lng: DEFAULT_CAMPUS.lng,
+      accuracy: 25,
+      source: 'CAMPUS_DEFAULT',
+      status: 'READY',
+      errorMsg: null
+    };
+  };
+
+  // Continuous live GPS tracking & auto-alignment for faculty
   useEffect(() => {
     let isSubscribed = true;
 
-    if (!navigator.geolocation) {
-      setFacultyGps({
-        lat: 19.0760,
-        lng: 72.8777,
-        accuracy: 20,
-        status: 'READY',
-        errorMsg: null,
-        lastUpdated: new Date().toLocaleTimeString()
-      });
-      return;
-    }
-
-    const handleSuccess = (pos) => {
+    (async () => {
+      const initial = await resolveFacultyLocation();
       if (!isSubscribed) return;
-      if (pos?.coords) {
-        setFacultyGps({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          accuracy: Math.round(pos.coords.accuracy || 15),
-          status: 'READY',
-          errorMsg: null,
-          lastUpdated: new Date().toLocaleTimeString()
-        });
-      }
-    };
-
-    const handleError = (err) => {
-      if (!isSubscribed) return;
-      console.warn('Faculty GPS primary high-accuracy error, attempting network fallback:', err);
-      // Fallback 1: Low-accuracy network geolocation
-      navigator.geolocation.getCurrentPosition(
-        handleSuccess,
-        (fallbackErr) => {
-          if (!isSubscribed) return;
-          console.warn('Faculty GPS fallback error, using campus boundary coordinates:', fallbackErr);
-          // Fallback 2: Default campus coordinates (19.0760, 72.8777) so faculty is never blocked
-          setFacultyGps({
-            lat: 19.0760,
-            lng: 72.8777,
-            accuracy: 25,
-            status: 'READY',
-            errorMsg: null,
-            lastUpdated: new Date().toLocaleTimeString()
-          });
-        },
-        { enableHighAccuracy: false, timeout: 6000, maximumAge: 30000 }
-      );
-    };
-
-    // Initial grab
-    navigator.geolocation.getCurrentPosition(handleSuccess, handleError, {
-      enableHighAccuracy: true,
-      timeout: 8000,
-      maximumAge: 5000
-    });
-
-    const watchId = navigator.geolocation.watchPosition(handleSuccess, handleError, {
-      enableHighAccuracy: false,
-      timeout: 10000,
-      maximumAge: 10000
-    });
-
-    return () => {
-      isSubscribed = false;
-      navigator.geolocation.clearWatch(watchId);
-    };
-  }, []);
-
-  // Manual GPS Sync / Recalibrate button
-  const handleRecalibrateGps = async () => {
-    setFacultyGps(prev => ({ ...prev, status: 'INITIALIZING' }));
-    if (!navigator.geolocation) {
-      setFacultyGps({
-        lat: 19.0760,
-        lng: 72.8777,
-        accuracy: 20,
-        status: 'READY',
-        errorMsg: null,
+      const currentRadius = facultyGpsRef.current.geofenceRadius || 150;
+      setFacultyGps(prev => ({
+        ...prev,
+        ...initial,
+        geofenceRadius: currentRadius,
         lastUpdated: new Date().toLocaleTimeString()
-      });
-      return;
-    }
-    try {
-      const pos = await new Promise((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: true,
-          timeout: 6000,
-          maximumAge: 0
-        });
-      });
-      const newLat = pos.coords.latitude;
-      const newLng = pos.coords.longitude;
-      const acc = Math.round(pos.coords.accuracy || 15);
-      const updated = {
-        lat: newLat,
-        lng: newLng,
-        accuracy: acc,
-        status: 'READY',
-        errorMsg: null,
-        lastUpdated: new Date().toLocaleTimeString()
-      };
-      setFacultyGps(updated);
+      }));
 
-      if (activeSession?.session_id) {
-        await api.updateSessionLocation(activeSession.session_id, {
-          class_lat: newLat,
-          class_lng: newLng,
-          geofence_radius_meters: 150
-        });
-        setManualSuccessMsg(`Faculty GPS synchronized: (${newLat.toFixed(4)}, ${newLng.toFixed(4)}) ±${acc}m (150m geofence active)`);
-        setTimeout(() => setManualSuccessMsg(null), 4000);
-      }
-    } catch (err) {
-      console.warn('Manual GPS recalibration error, setting campus reference:', err);
-      const campusLat = 19.0760;
-      const campusLng = 72.8777;
-      setFacultyGps({
-        lat: campusLat,
-        lng: campusLng,
-        accuracy: 25,
-        status: 'READY',
-        errorMsg: null,
-        lastUpdated: new Date().toLocaleTimeString()
-      });
-      if (activeSession?.session_id) {
+      // If active session was stuck on old Mumbai fallback (19.0760), auto-update to real location!
+      if (activeSession?.session_id && (activeSession.class_lat === 19.0760 || !activeSession.class_lat)) {
         try {
           await api.updateSessionLocation(activeSession.session_id, {
-            class_lat: campusLat,
-            class_lng: campusLng,
-            geofence_radius_meters: 150
+            class_lat: initial.lat,
+            class_lng: initial.lng,
+            geofence_radius_meters: currentRadius
           });
         } catch (e) {}
       }
-      setManualSuccessMsg(`Campus GPS locked: (${campusLat.toFixed(4)}, ${campusLng.toFixed(4)}) 150m geofence`);
-      setTimeout(() => setManualSuccessMsg(null), 4000);
+    })();
+
+    let watchId = null;
+    if (navigator.geolocation) {
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          if (!isSubscribed || !pos?.coords) return;
+          setFacultyGps(prev => ({
+            ...prev,
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            accuracy: Math.round(pos.coords.accuracy || 15),
+            source: 'SATELLITE_GPS',
+            status: 'READY',
+            errorMsg: null,
+            lastUpdated: new Date().toLocaleTimeString()
+          }));
+        },
+        () => {},
+        { enableHighAccuracy: false, timeout: 15000, maximumAge: 30000 }
+      );
     }
+
+    return () => {
+      isSubscribed = false;
+      if (watchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchId);
+      }
+    };
+  }, [activeSession?.session_id]);
+
+  // Manual GPS Sync / Recalibrate / Set Location handler
+  const handleRecalibrateGps = async (overrideCoords = null, overrideRadius = null) => {
+    setFacultyGps(prev => ({ ...prev, status: 'INITIALIZING' }));
+
+    let resolved = null;
+    const radius = overrideRadius || facultyGpsRef.current?.geofenceRadius || 150;
+
+    if (overrideCoords && overrideCoords.lat && overrideCoords.lng) {
+      resolved = {
+        lat: Number(overrideCoords.lat),
+        lng: Number(overrideCoords.lng),
+        accuracy: overrideCoords.accuracy || 15,
+        source: overrideCoords.source || 'MANUAL_CALIBRATION',
+        status: 'READY',
+        errorMsg: null
+      };
+    } else {
+      resolved = await resolveFacultyLocation();
+    }
+
+    const updated = {
+      ...resolved,
+      geofenceRadius: radius,
+      lastUpdated: new Date().toLocaleTimeString()
+    };
+    setFacultyGps(updated);
+
+    try {
+      localStorage.setItem('smartattend_classroom_coords', JSON.stringify({
+        lat: updated.lat,
+        lng: updated.lng,
+        accuracy: updated.accuracy,
+        geofenceRadius: radius,
+        source: updated.source
+      }));
+    } catch (e) {}
+
+    if (activeSession?.session_id) {
+      try {
+        await api.updateSessionLocation(activeSession.session_id, {
+          class_lat: updated.lat,
+          class_lng: updated.lng,
+          geofence_radius_meters: radius
+        });
+        const msg = `Faculty location synchronized: (${updated.lat.toFixed(4)}, ${updated.lng.toFixed(4)}) ±${updated.accuracy}m [${updated.source}] (${radius}m geofence active)`;
+        setManualSuccessMsg(msg);
+        toast.success(`Faculty location updated to (${updated.lat.toFixed(4)}, ${updated.lng.toFixed(4)}) with ${radius}m geofence!`);
+        setTimeout(() => setManualSuccessMsg(null), 5000);
+      } catch (err) {
+        console.error('Failed to update session location:', err);
+        toast.error('Failed to update live session location: ' + (err.message || 'Network error'));
+      }
+    } else {
+      toast.success(`Classroom location calibrated: (${updated.lat.toFixed(4)}, ${updated.lng.toFixed(4)})`);
+    }
+
+    return updated;
   };
 
   // Start lecture session with dynamic teacher GPS anchoring (150m radius)
@@ -647,48 +735,19 @@ export default function FacultyPortal({ user, onLogout }) {
     setStarting(true);
     let teacherLat = facultyGpsRef.current.lat;
     let teacherLng = facultyGpsRef.current.lng;
+    const geofenceRadius = facultyGpsRef.current.geofenceRadius || 150;
 
-    // If GPS is not acquired yet, try an immediate fresh grab or fallback to campus coordinates
+    // If GPS is not acquired yet, resolve using multi-tier engine
     if (!teacherLat || !teacherLng) {
-      if (navigator.geolocation) {
-        try {
-          const pos = await new Promise((resolve, reject) => {
-            navigator.geolocation.getCurrentPosition(resolve, reject, {
-              enableHighAccuracy: false,
-              timeout: 4000,
-              maximumAge: 10000
-            });
-          });
-          if (pos?.coords) {
-            teacherLat = pos.coords.latitude;
-            teacherLng = pos.coords.longitude;
-            setFacultyGps({
-              lat: teacherLat,
-              lng: teacherLng,
-              accuracy: Math.round(pos.coords.accuracy || 15),
-              status: 'READY',
-              errorMsg: null,
-              lastUpdated: new Date().toLocaleTimeString()
-            });
-          }
-        } catch (geoErr) {
-          console.warn('Teacher geolocation not accessible in browser, using campus coordinates:', geoErr);
-        }
-      }
-
-      // Smooth default to campus coordinates if still not acquired
-      if (!teacherLat || !teacherLng) {
-        teacherLat = 19.0760;
-        teacherLng = 72.8777;
-        setFacultyGps({
-          lat: teacherLat,
-          lng: teacherLng,
-          accuracy: 25,
-          status: 'READY',
-          errorMsg: null,
-          lastUpdated: new Date().toLocaleTimeString()
-        });
-      }
+      const resolved = await resolveFacultyLocation();
+      teacherLat = resolved.lat;
+      teacherLng = resolved.lng;
+      setFacultyGps(prev => ({
+        ...prev,
+        ...resolved,
+        geofenceRadius,
+        lastUpdated: new Date().toLocaleTimeString()
+      }));
     }
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -701,10 +760,10 @@ export default function FacultyPortal({ user, onLogout }) {
         subject_name: targetSubject,
         class_lat: teacherLat,
         class_lng: teacherLng,
-        geofence_radius_meters: 150
+        geofence_radius_meters: geofenceRadius
       });
       setActiveSession(res.session);
-      toast.success(`Lecture session started for ${targetSubject}.`);
+      toast.success(`Lecture session started for ${targetSubject} (Geofence: ${geofenceRadius}m).`);
     } catch (err) {
       if (err.status === 401 || (err.message && err.message.includes('expired'))) {
         toast.error('Session expired. Please log in again to launch attendance.');
@@ -1251,6 +1310,40 @@ export default function FacultyPortal({ user, onLogout }) {
           </div>
         </div>
 
+        {/* Teacher Location Status & 1-Tap Enable Bar (Mobile) */}
+        <div className="max-w-md mx-auto px-4 pt-2">
+          <div className={`p-2.5 rounded-2xl border flex items-center justify-between text-xs transition shadow-2xs ${
+            facultyGps?.lat
+              ? 'bg-emerald-50/90 border-emerald-200/90 text-emerald-950'
+              : 'bg-amber-50/90 border-amber-200 text-amber-950 animate-pulse'
+          }`}>
+            <div className="flex items-center gap-2 min-w-0">
+              <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${
+                facultyGps?.lat ? 'bg-emerald-200/60 text-emerald-800' : 'bg-amber-200/60 text-amber-800'
+              }`}>
+                <MapPin className="w-4 h-4" />
+              </div>
+              <div className="truncate">
+                <p className="font-bold text-[11px] leading-tight truncate">
+                  {facultyGps?.lat ? 'Teacher Location Active' : 'Teacher Location Not Ready'}
+                </p>
+                <p className="text-[10px] text-slate-500 font-mono truncate">
+                  {facultyGps?.lat
+                    ? `${facultyGps.lat.toFixed(4)}°, ${facultyGps.lng.toFixed(4)}° (±${facultyGps.accuracy || 15}m · ${facultyGps.geofenceRadius || 150}m)`
+                    : 'Tap "Enable Location" to lock classroom geofence'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleRecalibrateGps()}
+              className="ml-2 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 shadow-2xs font-bold text-[11px] text-[#1A4731] hover:bg-slate-50 active:scale-95 shrink-0 cursor-pointer"
+            >
+              {facultyGps?.lat ? 'Sync GPS' : 'Enable Location'}
+            </button>
+          </div>
+        </div>
+
         {/* Mobile Tab Content Container */}
         <Suspense fallback={<SmartAttendLoader message="Loading faculty view..." />}>
         <div className="max-w-md mx-auto px-4 py-4 space-y-4">
@@ -1576,6 +1669,8 @@ export default function FacultyPortal({ user, onLogout }) {
               todayFormattedDate={todayFormattedDate}
               isSessionActive={isSessionActive}
               alertsCount={liveData?.counters?.alerts_count || 0}
+              facultyGps={facultyGps}
+              onRecalibrateGps={handleRecalibrateGps}
               onStartSessionClick={() => {
                 const currentOrNext = facultyTodaySchedule.find(c => c.is_current_slot) ||
                   facultyTodaySchedule.find(c => c.is_upcoming_slot) ||

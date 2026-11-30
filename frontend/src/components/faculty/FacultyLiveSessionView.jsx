@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   Users, Square, RefreshCw, Radio, MapPin, Maximize2, ShieldCheck,
-  AlertTriangle, Clock, ArrowLeft, CheckCircle2, AlertCircle, Sparkles
+  AlertTriangle, Clock, ArrowLeft, CheckCircle2, AlertCircle, Sparkles,
+  Crosshair, Navigation, X, Check
 } from 'lucide-react';
 
 export default function FacultyLiveSessionView({
@@ -22,8 +23,48 @@ export default function FacultyLiveSessionView({
   onBack
 }) {
   const [showEndConfirm, setShowEndConfirm] = useState(false);
+  const [showLocationModal, setShowLocationModal] = useState(false);
+  const [manualLat, setManualLat] = useState(facultyGps?.lat ? String(facultyGps.lat) : '28.6305');
+  const [manualLng, setManualLng] = useState(facultyGps?.lng ? String(facultyGps.lng) : '77.1220');
+  const [radiusChoice, setRadiusChoice] = useState(facultyGps?.geofenceRadius || 150);
+  const [isCalibrating, setIsCalibrating] = useState(false);
   const [countdown, setCountdown] = useState(qrData?.expires_in_seconds || 20);
   const targetEndRef = React.useRef(Date.now() + (qrData?.expires_in_seconds || 20) * 1000);
+
+  useEffect(() => {
+    if (facultyGps?.lat && !showLocationModal) {
+      setManualLat(String(facultyGps.lat));
+      setManualLng(String(facultyGps.lng));
+      setRadiusChoice(facultyGps.geofenceRadius || 150);
+    }
+  }, [facultyGps?.lat, facultyGps?.lng, facultyGps?.geofenceRadius, showLocationModal]);
+
+  const handleApplyManualLocation = async () => {
+    const latNum = parseFloat(manualLat);
+    const lngNum = parseFloat(manualLng);
+    if (isNaN(latNum) || isNaN(lngNum)) return;
+    setIsCalibrating(true);
+    try {
+      if (onRecalibrateGps) {
+        await onRecalibrateGps({ lat: latNum, lng: lngNum, source: 'MANUAL_CALIBRATION' }, radiusChoice);
+      }
+      setShowLocationModal(false);
+    } finally {
+      setIsCalibrating(false);
+    }
+  };
+
+  const handleQuickGpsSync = async () => {
+    setIsCalibrating(true);
+    try {
+      if (onRecalibrateGps) {
+        await onRecalibrateGps(null, radiusChoice);
+      }
+      setShowLocationModal(false);
+    } finally {
+      setIsCalibrating(false);
+    }
+  };
 
   // Smooth local countdown synchronized with window expiration
   useEffect(() => {
@@ -211,11 +252,14 @@ export default function FacultyLiveSessionView({
 
           <button
             type="button"
-            onClick={onRecalibrateGps}
+            onClick={() => setShowLocationModal(true)}
             className="py-2 px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-bold flex items-center justify-center gap-1.5 transition"
+            title="Calibrate Classroom Location & Geofence"
           >
             <MapPin className="w-3.5 h-3.5 text-[#1A4731]" />
-            <span>GPS Sync {facultyGps?.accuracy ? `±${facultyGps.accuracy}m` : ''}</span>
+            <span>
+              {facultyGps?.lat ? `GPS ${facultyGps.lat.toFixed(3)}, ${facultyGps.lng.toFixed(3)}` : 'GPS Sync'} {facultyGps?.accuracy ? `±${facultyGps.accuracy}m` : ''}
+            </span>
           </button>
         </div>
       </div>
@@ -350,6 +394,122 @@ export default function FacultyLiveSessionView({
               >
                 {ending ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : null}
                 <span>Yes, End Session</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Classroom Location & Geofence Calibration Modal */}
+      {showLocationModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="w-full max-w-sm bg-white rounded-3xl p-5 shadow-2xl border border-slate-200/80 space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#1A4731] flex items-center justify-center">
+                  <MapPin className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Classroom Location</h3>
+                  <p className="text-[10px] text-slate-500">Align teacher &amp; student geofence</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLocationModal(false)}
+                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Current Active Location Card */}
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-slate-500 uppercase">Live Anchor</span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800">
+                  {facultyGps?.source || 'ACTIVE'}
+                </span>
+              </div>
+              <p className="font-mono font-bold text-slate-800 text-xs">
+                {facultyGps?.lat ? `${facultyGps.lat.toFixed(5)}° N, ${facultyGps.lng.toFixed(5)}° E` : 'Not calibrated'}
+              </p>
+              <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
+                <span>Accuracy: ±{facultyGps?.accuracy || 15}m</span>
+                <span className="font-semibold text-emerald-700">Radius: {facultyGps?.geofenceRadius || 150}m</span>
+              </div>
+            </div>
+
+            {/* Geofence Radius Selection */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <span>Geofence Perimeter Radius</span>
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {[150, 250, 500].map(r => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setRadiusChoice(r)}
+                    className={`py-2 px-2 rounded-xl text-xs font-bold border transition ${
+                      radiusChoice === r
+                        ? 'bg-[#1A4731] text-white border-[#1A4731] shadow-xs'
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {r}m {r === 150 ? '(Strict)' : r === 250 ? '(Hall)' : '(Wing)'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Manual Lat/Lng Coordinates Form */}
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-700">Classroom Coordinates</label>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <span className="text-[10px] text-slate-500 font-semibold block mb-0.5">Latitude</span>
+                  <input
+                    type="text"
+                    value={manualLat}
+                    onChange={(e) => setManualLat(e.target.value)}
+                    placeholder="28.6305"
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-mono text-slate-800 focus:outline-none focus:border-[#1A4731]"
+                  />
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 font-semibold block mb-0.5">Longitude</span>
+                  <input
+                    type="text"
+                    value={manualLng}
+                    onChange={(e) => setManualLng(e.target.value)}
+                    placeholder="77.1220"
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-mono text-slate-800 focus:outline-none focus:border-[#1A4731]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={handleApplyManualLocation}
+                disabled={isCalibrating}
+                className="w-full py-2.5 px-4 rounded-xl bg-[#1A4731] hover:bg-[#143826] active:scale-[0.98] text-white font-bold text-xs shadow transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {isCalibrating ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                <span>Apply &amp; Sync Session Location</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleQuickGpsSync}
+                disabled={isCalibrating}
+                className="w-full py-2 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 active:scale-[0.98] text-slate-700 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Crosshair className="w-3.5 h-3.5 text-emerald-700" />
+                <span>Auto-Detect My Current GPS Location</span>
               </button>
             </div>
           </div>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   Search, Bell, User, Play, Maximize2, LogOut, CheckCircle2,
-  AlertTriangle, ChevronDown, Radio, Sparkles
+  AlertTriangle, ChevronDown, Radio, Sparkles, MapPin
 } from 'lucide-react';
 import InstallAppButton from '../components/InstallAppButton';
 
@@ -10,6 +10,8 @@ export default function DesktopTopBar({
   todayFormattedDate,
   isSessionActive,
   alertsCount = 0,
+  facultyGps,
+  onRecalibrateGps,
   onStartSessionClick,
   onOpenProjector,
   onLogout,
@@ -60,6 +62,32 @@ export default function DesktopTopBar({
 
       {/* Right: Actions, Alerts, Profile */}
       <div className="flex items-center gap-3">
+        {/* Teacher Live Location Indicator & 1-Tap Sync */}
+        <button
+          type="button"
+          onClick={() => {
+            if (onRecalibrateGps) {
+              onRecalibrateGps();
+            }
+          }}
+          className={`min-h-[44px] px-3.5 py-2 rounded-2xl border text-xs font-bold transition flex items-center gap-2 cursor-pointer shadow-2xs ${
+            facultyGps?.lat
+              ? 'bg-emerald-50/90 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+              : 'bg-amber-50/90 text-amber-900 border-amber-300 hover:bg-amber-100 animate-pulse'
+          }`}
+          title="Teacher Location: Tap to Calibrate or Enable Live Classroom GPS"
+        >
+          <MapPin className={`w-3.5 h-3.5 ${facultyGps?.lat ? 'text-emerald-700' : 'text-amber-700'}`} />
+          <span className="hidden xl:inline">
+            {facultyGps?.lat
+              ? `Teacher GPS: ${facultyGps.lat.toFixed(4)}°, ${facultyGps.lng.toFixed(4)}° (±${facultyGps.accuracy || 15}m)`
+              : 'Enable Teacher Location'}
+          </span>
+          <span className="xl:hidden">
+            {facultyGps?.lat ? `GPS: ${facultyGps.lat.toFixed(2)}°, ${facultyGps.lng.toFixed(2)}°` : 'Enable GPS'}
+          </span>
+        </button>
+
         {/* Primary Action Button (>= 44px height for accessible mouse targets) */}
         {isSessionActive ? (
           <div className="flex items-center gap-2">
